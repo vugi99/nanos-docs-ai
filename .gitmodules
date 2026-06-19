@@ -1,0 +1,9 @@
+[submodule "official/api"]
+	path = official/api
+	url = https://github.com/nanos-world/api.git
+[submodule "official/config-files"]
+	path = official/config-files
+	url = https://github.com/nanos-world/nanos-world-server.git
+[submodule "official/docs"]
+	path = official/docs
+	url = https://github.com/nanos-world/docs.git
