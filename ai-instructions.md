@@ -1,0 +1,165 @@
+# Nanos World AI Instructions & Repository Navigation Guide
+
+Welcome! This repository houses the documentation, API references, configuration schemas, and architectural guides for **Nanos World** (a multiplayer sandbox game with a powerful Lua scripting API). 
+
+This guide is designed for **AI coding agents** and developers to easily find files, query API interfaces, and follow core programming paradigms when building packages for Nanos World.
+
+---
+
+## 📂 Repository Layout & File Finder
+
+Below is a map of the repository's main files and directories to help you find information quickly.
+
+* **Root Reference Files**
+  * `[Context.md](Context.md)`: Core architectural overview, server-client boundaries, and remote events model.
+  * `[nanos_configuration_files.md](nanos_configuration_files.md)`: Guide to server (`Config.toml`), package (`Package.toml`), and asset (`Assets.toml`) configuration files.
+  * `[running_and_debugging.md](running_and_debugging.md)`: Running the headless server executable, command-line overrides, and troubleshooting logs.
+
+* **`[architecture/](architecture/)`**: Deeper structural details.
+  * `[architecture/client_server_communication.md](architecture/client_server_communication.md)`: High-level spec detailing the network boundary, remote events, and WebUI CEF bridge.
+
+* **`[official/api/](official/api/)`**: The single source of truth for the Nanos World Lua API.
+  * `[official/api/APIFiles.json](official/api/APIFiles.json)`: Registry mapping API classes, structs, static classes, and utilities to their JSON schema files.
+  * `[official/api/Enums.json](official/api/Enums.json)`: Catalog of all game-engine enums (e.g., entity damage types, collision channels, event parameters).
+  * `[official/api/Classes/](official/api/Classes/)`: JSON specifications for instantiable classes (e.g., `Player`, `Character`, `Weapon`, `VehicleWheeled`, `Trigger`).
+  * `[official/api/StaticClasses/](official/api/StaticClasses/)`: JSON specifications for global engine interfaces (e.g., `Server`, `Client`, `Events`, `Chat`, `Level`, `Timer`).
+  * `[official/api/Structs/](official/api/Structs/)`: JSON specifications for mathematical primitives (e.g., `Vector`, `Rotator`, `Color`, `Quat`).
+  * `[official/api/UtilityClasses/](official/api/UtilityClasses/)` / `[official/api/StandardLibraries/](official/api/StandardLibraries/)`: Support utilities (JSON, TOML serialization, math, string, table extensions).
+
+* **`[official/docs/](official/docs/)`**: Docusaurus website source code.
+  * `[official/docs/docs/](official/docs/docs/)`: The markdown documentation files compiled into the official website.
+
+---
+
+## 🔍 How to Query & Access the Nanos World API
+
+To avoid hallucinating Lua classes and method calls, AI agents should always consult the JSON specifications under `official/api/` as the **source of truth**.
+
+### API Schema Structure
+Every API JSON file conforms to a standard schema representing a Lua class or module:
+1. **`name`** (string): The class/module name (e.g. `"Weapon"`).
+2. **`description`** (string): High-level usage of the class.
+3. **`authority`** (string: `server` | `client` | `both`): Tells you which network side can invoke/instantiate this component.
+4. **`constructors`** (array): List of argument signatures for spawning the class in Lua.
+5. **`functions`** (array): List of functions available on instances of the class.
+6. **`events`** (array): List of events that can be subscribed to on instances.
+
+### Reading a Function Definition (Example)
+Looking at a function in `[official/api/Classes/Database.json](official/api/Classes/Database.json)`:
+```json
+{
+  "name": "Select",
+  "authority": "server",
+  "description": "Selects a query synchronously",
+  "parameters": [
+    { "type": "string", "name": "query" },
+    { "type": "any", "name": "parameters...", "default": "nil" }
+  ],
+  "return": [
+    { "type": "table[]", "description": "rows fetched" },
+    { "type": "string", "description": "error (if any)" }
+  ]
+}
+```
+* **Translation to Lua**:
+  ```lua
+  -- This is a server-side synchronous call returning two values:
+  local rows, err = database:Select("SELECT * FROM Accounts WHERE id = :0", player_id)
+  ```
+
+---
+
+## 💡 Nanos World Lua API Cheat Sheet
+
+Here is a summary of the core scripting concepts required when writing packages.
+
+### 1. File Structure and Loading
+A standard script package has the following layout:
+```text
+my-package/
+├── Package.toml       # Metadata, load requirements, and cleanup options
+├── Server/
+│   └── Index.lua      # Entrypoint for server-side logic
+└── Client/
+    ├── Index.lua      # Entrypoint for client-side logic
+    └── ui/
+        ├── index.html # User interface HTML
+        └── index.js   # User interface scripts
+```
+
+### 2. Events & Subscriptions
+
+#### Local Event Subscriptions
+Use `Events.Subscribe` to hook into engine/package lifecycle actions locally.
+```lua
+-- Subscribing to an event:
+Events.Subscribe("PlayerSpawn", function(player)
+    -- Triggered when any player spawns
+end)
+```
+
+#### Package Hooks
+Listen for package-specific lifetime events:
+```lua
+Package.Subscribe("Load", function()
+    -- Run initialization logic (e.g., load database, create spawn points)
+end)
+
+Package.Subscribe("Unload", function()
+    -- Clean up manually if auto_cleanup is false
+end)
+```
+
+#### Cross-Boundary Remote Events
+To cross the boundary from client to server or vice versa:
+```lua
+-- 1. Client to Server
+-- Client/Index.lua
+Events.CallRemote("DepositCash", 500)
+
+-- Server/Index.lua (Always receives the sending Player object as the first parameter)
+Events.SubscribeRemote("DepositCash", function(player, amount)
+    Console.log("Player " .. player:GetName() .. " deposited: " .. tostring(amount))
+end)
+
+-- 2. Server to Client
+-- Server/Index.lua
+Events.CallRemote("NotifyUI", player, "Transaction succeeded!")
+
+-- Client/Index.lua
+Events.SubscribeRemote("NotifyUI", function(message)
+    -- Show notification in WebUI
+end)
+```
+
+### 3. Spawning Entities & Asset References
+Entities must be spawned with correct parameters, and custom meshes require namespace prefixes.
+```lua
+-- Spawning standard weapon (built-in)
+local rifle = Weapon(Vector(0, 0, 100), Rotator(0, 0, 0), "NanosWorld::SK_Blaster")
+
+-- Spawning custom assets using double-colon syntax:
+-- "AssetPackName::AssetName" as configured in Assets.toml
+local customProp = Prop(Vector(100, 0, 100), Rotator(0, 90, 0), "MyCustomAssets::SM_WoodenChair")
+```
+
+---
+
+## 🚨 Critical Guidelines for AI Agents
+
+When interacting with this codebase or generating Lua scripts:
+
+1. **Keep File Paths Relative in Markdown**:
+   > [!IMPORTANT]
+   > Whenever referencing or linking to files inside documentation, READMEs, or guide files, **always use relative file paths** (e.g., `[Context.md](Context.md)` or `[Classes/Weapon.json](official/api/Classes/Weapon.json)`). Do not use absolute paths or absolute file:// URIs inside markdown files.
+
+2. **Network Authority & Security**:
+   - Never trust input parameters received via `Events.SubscribeRemote`. Always validate that the invoking `player` has permission, is nearby, and has the correct state/balance before making changes.
+   - Separate server logic (e.g., DB connections, player state files) from client logic. Client logic should only govern inputs, UI presentation, visuals (particles, sounds), and local camera angles.
+
+3. **Casing & Naming Conventions**:
+   - Nanos World class methods and static classes use **PascalCase** (e.g., `Events.CallRemote`, `Player:GetName()`, `Vector:Size()`).
+   - Lua variable names are traditionally `snake_case`.
+
+4. **Debugging Reference**:
+   - Refer to `[running_and_debugging.md](running_and_debugging.md)` to find stdout log file paths (`.logs/NanosWorldCore.log`) and startup configurations.

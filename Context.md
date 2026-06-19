@@ -1,0 +1,53 @@
+# Project Context & Execution Model
+
+Understanding the execution boundaries in Nanos World is critical. The architecture separates the headless server logic from the graphical clients running Unreal Engine.
+
+---
+
+## 🖥️ Headless Server Context
+The server runs as a dedicated CLI process (`NanosWorldServer.exe`) in a headless environment:
+- **No graphical engine**: The server does not load Unreal Engine assets, maps, 3D meshes, textures, or skeletal structures.
+- **Pure logic execution**: The server runs a standard Lua virtual machine. Its main responsibilities are:
+  - Database persistence (ORM interaction).
+  - State management (e.g. coordinates, inventory databases, accounts).
+  - Role, permission, and economy validations.
+  - Spawning entities (Actors, Pawns, Vehicles) and assigning network ownership.
+  - Dictating game rules and coordinates.
+- **Resource constraints**: Network tick rate is configured in `Config.toml` (default `30Hz`). CPU utilization is minimized by keeping it free of spatial query overload or visual calculations.
+
+---
+
+## 🎮 Client Context
+Clients execute inside the full Unreal Engine 5 game client:
+- **Graphical rendering**: Load and render 3D meshes, assets, textures, animations, particles, sound cues, and materials.
+- **User Interface**: Render HUD elements, menus, canvas overlays, and embedded HTML/CSS/JS via **WebUI** panels (using Chromium Embedded Framework).
+- **Physical interactions**: Perform local physics predictions, capture player keystrokes/inputs, and trigger client-side scripting logic.
+- **VOIP playback**: Render spatialized voice chat (3D VOIP).
+
+---
+
+## ⚡ Client-Server Boundary (Remote Events)
+
+Because the server is headless, the **ONLY** way to sync state changes, open/close interfaces, or validate client actions is via **Nanos Remote Events**.
+
+```mermaid
+sequenceDiagram
+    participant Client as UE Client (Client.lua)
+    participant WebUI as WebUI (HTML/JS)
+    participant Server as Headless Server (Server.lua)
+    participant DB as SQLite / MySQL Database
+
+    Client->>WebUI: 1. Trigger UI Opening
+    WebUI->>Client: 2. Input Submitted (JS callback)
+    Client->>Server: 3. Events.CallRemote("DepositCash", 500)
+    Note over Server: 4. Server receives Player + Event Args
+    Server->>DB: 5. Verify and update character account balance
+    DB-->>Server: 6. Success
+    Server->>Client: 7. Events.CallRemote("UpdateUIBalance", player, 1000)
+    Client->>WebUI: 8. Update HTML display
+```
+
+### Remote Event Guidelines
+1. **Never trust the client**: The client sends input requests (e.g. `"I want to buy item X"`). The server must validate money, proximity, and inventory space before executing the transaction.
+2. **Authority-first execution**: The server controls the authoritative state. The client only displays representations of that state.
+3. **Use reliability rules**: Important actions (e.g. purchasing items, updating characters) must use `Reliability.Reliable` network events. Trivial visual effects (e.g. particles, temporary sync values) can use `Reliability.Unreliable`.

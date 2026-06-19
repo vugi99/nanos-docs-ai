@@ -1,0 +1,106 @@
+# Client-Server Communication Specification
+
+This document details the network boundary separating the headless server from the UE clients, utilizing Nanos World Remote Events and WebUI frameworks.
+
+---
+
+## 🛰️ Nanos Remote Events API
+
+Nanos World provides a built-in remote event bus for executing Lua scripts across the network boundary.
+
+### 1. Client to Server (Client ➔ Server)
+Clients send requests to the server. 
+
+```lua
+-- Client-side invocation:
+Events.CallRemote("RequestVehicleSpawn", Reliability.Reliable, "sedan_01")
+```
+
+When receiving this event, the server **implicitly** receives the sending `Player` object as the first parameter:
+
+```lua
+-- Server-side subscription:
+Events.SubscribeRemote("RequestVehicleSpawn", function(player, vehicle_model)
+    -- 'player' is the Player object of the sender
+    -- Validate proximity to spawn point and player licensing here
+    SpawnVehicleForPlayer(player, vehicle_model)
+end)
+```
+
+### 2. Server to Client (Server ➔ Client)
+The server can target specific players or broadcast to multiple players.
+
+```lua
+-- Server sending to a single client:
+Events.CallRemote("NotifyPlayer", player, Reliability.Reliable, "Your transaction was successful!", "success")
+
+-- Server sending to all clients:
+Events.BroadcastRemote("GlobalAnnouncement", Reliability.Unreliable, "The server will restart in 5 minutes.")
+
+-- Server sending to a specific dimension:
+Events.BroadcastRemoteDimension("DimensionNotification", dimension_id, Reliability.Reliable, "Entering safe zone.")
+```
+
+---
+
+## 🌐 WebUI (Chromium HTML/JS Bridge)
+
+Unreal Engine clients display custom menus (inventories, bank UIs, garages, character creator) using embedded CEF (Chromium) panels.
+
+### Client-UI Interface Pipeline
+
+```text
++-----------------------+                    +--------------------+
+|  Unreal Game Client   |                    | WebUI Browser (CEF)|
+|      Client.lua       |                    |  index.html / .js  |
+|                       |                    |                    |
+|  Calls JS event:      | -- my_ui:CallEvent |  Listens via:      |
+|  "UpdateCash"         |    ("UpdateCash")  |  Events.Subscribe  |
+|                       |                    |                    |
+|  Subscribes to JS:    | <--- Events.Call - |  Triggers Lua:     |
+|  "RequestATMDeposit"  |      ("ReqDeposit")|  Events.Call       |
++-----------------------+                    +--------------------+
+```
+
+### 1. Spawning a UI
+WebUI is spawned locally on the client and is completely hidden from the server.
+```lua
+-- Client/Index.lua
+local atm_ui = WebUI("ATM Menu", "file:///Client/ui/atm.html")
+atm_ui:SetVisible(false) -- Keep hidden until player interacts with ATM
+```
+
+### 2. Passing Data to WebUI (Lua ➔ JS)
+```lua
+-- Client/Index.lua
+atm_ui:CallEvent("RenderAccounts", {
+    { AccountNum = "12345", Balance = 500 },
+    { AccountNum = "67890", Balance = 12500 }
+})
+```
+
+```javascript
+// Client/ui/atm.js
+Events.Subscribe("RenderAccounts", function(accounts) {
+    accounts.forEach(acc => {
+        createAccountRow(acc.AccountNum, acc.Balance);
+    });
+});
+```
+
+### 3. Sending Data back to Lua (JS ➔ Lua)
+```javascript
+// Client/ui/atm.js
+function onDepositSubmit(amount) {
+    // Send event back to client Lua script
+    Events.Call("ATMDepositRequest", amount);
+}
+```
+
+```lua
+-- Client/Index.lua
+atm_ui:Subscribe("ATMDepositRequest", function(amount)
+    -- Forward the request across the network to the headless server
+    Events.CallRemote("ATMServerDeposit", Reliability.Reliable, amount)
+end)
+```
