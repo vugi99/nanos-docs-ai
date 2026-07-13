@@ -8,21 +8,21 @@ This guide documents the execution commands, command-line arguments, and log fil
 
 ### 1. Standard Startup Command
 To start the headless server in the current terminal session, run:
-```powershell
-.\NanosWorldServer.exe
+```bash
+./NanosWorldServer.sh
 ```
 
 ### 2. Starting in the Background (Recommended for AI Agents)
 To start the server as an asynchronous background task so it doesn't block the terminal:
-```powershell
-Start-Process -FilePath ".\NanosWorldServer.exe" -NoNewWindow
+```bash
+./NanosWorldServer.sh &
 ```
 *When executing via AI agent tools (e.g. `run_command`), configure `WaitMsBeforeAsync` to `1000` to let the server spin up and return task tracking controls to the agent.*
 
 ### 3. Performance Profiling Startup
 To run the server with Tracy Profiling enabled for CPU/Memory performance diagnostics, execute:
-```powershell
-.\NanosWorldServerTracy.exe
+```bash
+./NanosWorldServerTracy
 ```
 
 ---
@@ -33,10 +33,10 @@ The server executable accepts parameters to override settings defined in `Config
 
 | Parameter | Example | Description |
 | :--- | :--- | :--- |
-| `--map` | `.\NanosWorldServer.exe --map "my-map-package"` | Overrides the default startup map package. |
-| `--game_mode` | `.\NanosWorldServer.exe --game_mode "core"` | Overrides the gamemode package to load. |
-| `--port` | `.\NanosWorldServer.exe --port 7779` | Overrides default communication ports. |
-| `--custom_settings` | `.\NanosWorldServer.exe --custom_settings "dev_mode=true"` | Passes custom variable settings query. |
+| `--map` | `./NanosWorldServer.sh --map "my-map-package"` | Overrides the default startup map package. |
+| `--game_mode` | `./NanosWorldServer.sh --game_mode "core"` | Overrides the gamemode package to load. |
+| `--port` | `./NanosWorldServer.sh --port 7779` | Overrides default communication ports. |
+| `--custom_settings` | `./NanosWorldServer.sh --custom_settings "dev_mode=true"` | Passes custom variable settings query. |
 
 ---
 
@@ -48,10 +48,42 @@ When debugging script errors, exceptions, or connection failures, refer to these
 The primary stdout log is mirrored in:
 * **[NanosWorldCore.log](../../.logs/NanosWorldCore.log)**
 * **Read instruction**: Check the last 100 lines using:
-  ```powershell
-  Get-Content -Path ".logs/NanosWorldCore.log" -Tail 100
+  ```bash
+  tail -100 .logs/NanosWorldCore.log
   ```
 
 ### 2. Steam & Client Connection logs
 To debug player networking connection issues, check:
 * **[connection_log_7777.txt](../../logs/connection_log_7777.txt)**
+
+---
+
+## 🛑 Terminating the Server (MANDATORY for AI Agents)
+
+**CRITICAL: You MUST always terminate the server after checking its output or logs.** The server binds to port 7777 (default) and will block any subsequent server starts if left running. This causes test failures and port conflict errors.
+
+### When to terminate:
+- Immediately after reading logs and confirming the server state
+- After any test or verification is complete
+- Before starting a new server instance
+
+### Option A: Using pkill (Recommended)
+```bash
+pkill -f NanosWorldServer
+```
+
+### Option B: Send Ctrl-C to foreground process
+```bash
+kill -INT $(pgrep -f NanosWorldServer)
+```
+
+### Option C: Using task management system
+1. Run `manage_task` with action `list` to identify the server task ID.
+2. Call `manage_task` with action `kill` and the target `TaskId`.
+
+### Verification
+After terminating, verify the port is freed:
+```bash
+lsof -i :7777
+```
+If no output is returned, the port is successfully released.
