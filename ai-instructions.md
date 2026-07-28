@@ -78,6 +78,8 @@ A standard script package has the following layout:
 ```text
 my-package/
 ├── Package.toml       # Metadata, load requirements, and cleanup options
+├── Shared/
+│   └── Index.lua      # Entrypoint for shared logic (loaded first)
 ├── Server/
 │   └── Index.lua      # Entrypoint for server-side logic
 └── Client/
@@ -86,6 +88,12 @@ my-package/
         ├── index.html # User interface HTML
         └── index.js   # User interface scripts
 ```
+
+#### Package Loading Order
+The Lua file loading order for a package is:
+`Shared/Index.lua` --> `[Side]/Index.lua` (`Server/Index.lua` on the server or `Client/Index.lua` on the client).
+
+These `Index.lua` files are loaded automatically by the engine upon package start. There is **no need** to call `Package.Require` to require one `Index.lua` from another.
 
 ### 2. Events & Subscriptions
 
