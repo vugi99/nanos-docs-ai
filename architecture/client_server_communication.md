@@ -104,3 +104,39 @@ atm_ui:Subscribe("ATMDepositRequest", function(amount)
     Events.CallRemote("ATMServerDeposit", Reliability.Reliable, amount)
 end)
 ```
+
+---
+
+## ⏱️ Client Initialization Lifecycle & Avoiding Premature Remote Events
+
+### The Premature Remote Event Pitfall
+During package load (`Package.Subscribe("Load", ...)` or top-level `Client/Index.lua` execution), the client package script executes while the client is still connecting to the server. At this stage:
+1. The Lua environment on the client is loaded.
+2. The local player entity (`Client.GetLocalPlayer()`) has **NOT** spawned or synced with the server yet.
+3. The server does not yet recognize the connecting client's socket as a valid `Player` entity.
+
+Calling `Events.CallRemote(...)` at package load time will fail on the server with:
+> `ERROR: Player not found for Remote Event '<EventName>'. Maybe it was called too early by the Client?`
+
+### Standard Solution: Defer Remote Calls Until Player Spawn
+Always delay initial remote calls until `SpawnLocalPlayer` has fired. To handle mid-game package reloads (where `Client.GetLocalPlayer()` is already valid), use the following pattern:
+
+```lua
+---Initializes client logic that requires remote server communication
+local function StartClientLogic()
+    -- Safe to trigger remote calls now
+    Events.CallRemote("RequestInitialData", Reliability.Reliable)
+end
+
+-- Defer execution until local player entity is fully spawned and synchronized
+if Client.GetLocalPlayer() and Client.GetLocalPlayer():IsValid() then
+    -- Hot-reload scenario: Local player is already valid
+    StartClientLogic()
+else
+    -- Connection scenario: Wait for player entity to spawn
+    Client.Subscribe("SpawnLocalPlayer", function(local_player)
+        StartClientLogic()
+    end)
+end
+```
+

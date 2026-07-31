@@ -51,6 +51,7 @@ sequenceDiagram
 1. **Never trust the client**: The client sends input requests (e.g. `"I want to buy item X"`). The server must validate money, proximity, and inventory space before executing the transaction.
 2. **Authority-first execution**: The server controls the authoritative state. The client only displays representations of that state.
 3. **Use reliability rules**: Important actions (e.g. purchasing items, updating characters) must use `Reliability.Reliable` network events. Trivial visual effects (e.g. particles, temporary sync values) can use `Reliability.Unreliable`.
+4. **Defer Client Remote Calls**: Never call `Events.CallRemote(...)` directly at package load time (`Package.Subscribe("Load", ...)`). Always defer until `SpawnLocalPlayer` event fires or `Client.GetLocalPlayer():IsValid()` is true to avoid `Player not found for Remote Event` server errors.
 
 ---
 
