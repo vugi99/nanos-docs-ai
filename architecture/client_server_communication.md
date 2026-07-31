@@ -140,3 +140,30 @@ else
 end
 ```
 
+### 🚪 Recommended Architecture: Server-Driven Initialization Gate
+
+For complex gamemodes and packages, a cleaner architectural solution is to implement a **Server-Driven Initialization Gate**. This avoids needing `SpawnLocalPlayer` checks scattered throughout client code and ensures all entities and server configuration values are fully initialized before client Lua scripts load.
+
+1. **Server-Side (`Server/Index.lua`)**:
+   Listen to `Player.Subscribe("Spawn", ...)` and dispatch a reliable remote event (`"PackageName:ClientReady"`) containing server configuration data (e.g. map settings, team assignments, inventory state).
+
+2. **Client-Side (`Client/Index.lua`)**:
+   Keep client entry point minimal. Wait for `"PackageName:ClientReady"` remote event before loading client sub-modules (`Package.Require`), initializing WebUI, or firing remote events.
+
+```lua
+-- Server/Index.lua
+Player.Subscribe("Spawn", function(player)
+    -- Server confirms player entity is spawned and network state is ready
+    local initial_config = { map_name = "Desert", max_players = 32 }
+    Events.CallRemote("MyGamemode:ClientReady", player, Reliability.Reliable, initial_config)
+end)
+```
+
+```lua
+-- Client/Index.lua
+Events.SubscribeRemote("MyGamemode:ClientReady", function(config)
+    -- Initialization gate unlocked: safe to load all client sub-modules & remote callers
+    Package.Require("Client/HUD.lua")
+    Package.Require("Client/Controllers.lua")
+end)
+```
