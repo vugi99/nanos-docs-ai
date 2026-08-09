@@ -165,9 +165,5 @@ When interacting with this codebase or generating Lua scripts:
    - Never trust input parameters received via `Events.SubscribeRemote`. Always validate that the invoking `player` has permission, is nearby, and has the correct state/balance before making changes.
    - Separate server logic (e.g., DB connections, player state files) from client logic. Client logic should only govern inputs, UI presentation, visuals (particles, sounds), and local camera angles.
 
-3. **Casing & Naming Conventions**:
-   - Nanos World class methods and static classes use **PascalCase** (e.g., `Events.CallRemote`, `Player:GetName()`, `Vector:Size()`).
-   - Lua variable names are traditionally `snake_case`.
-
-4. **Debugging Reference**:
+3. **Debugging Reference**:
    - Refer to `[running_and_debugging.md](running_and_debugging.md)` to find stdout log file paths (`.logs/NanosWorldCore.log`) and startup configurations.
