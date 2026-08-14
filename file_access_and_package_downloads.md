@@ -10,7 +10,7 @@ Reference for AI agents and developers: what the game downloads to clients, what
 
 1. **Clients only receive** a package's `Package.toml`, its `Map.toml` (map packages only), the `.lua` files under its `Client/` and `Shared/` folders (including subfolders), and its **WebUI resources** (`.html`, `.css`, `.js` and some image formats, typically under `Client/Ui/`). **Nothing else** from a package reaches the client — no `Server/` files, no root-level files (e.g. `Collider.toml`, README, `.json` configs), no other extensions.
 2. **Lua files are encrypted.** They cannot be read, listed, or written with `File` methods on the client (`.lua` is also outside the `File` extension whitelist — see §3).
-3. **To enumerate another package's Lua files, use the per-environment `Package.GetFiles`** — never `File.GetFiles` (see §4).
+3. **`Package.GetFiles` enumerates only the CURRENT package's files** (it resolves against the calling package, not any target environment). On the **server**, use `File.GetFiles("Packages/<pkg>/...", ".lua", -1)` to enumerate ANY package's Lua files; on the **client**, cross-package enumeration is impossible — the client must receive file lists from the server (§4).
 4. **To load another package's Lua file, use `Package.LoadFile` / `Package.Require`** with the `<package-name>/...` searcher (relative to `Packages/`).
 5. **`File` access is sandboxed and whitelisted** (§3). The extension whitelist applies identically to reads and writes.
 6. **`--enable_unsafe_libs` (server-side flag)** unlocks `io.*` and unsafe `os.*` functions — use **only** when the user explicitly asks or when it is impossible otherwise; inform the user and exhaust all better solutions first (§5).
@@ -94,43 +94,34 @@ f:Close()
 
 ---
 
-## 4. Enumerating & Loading Lua Files (per-environment `Package.GetFiles`)
+## 4. Enumerating & Loading Lua Files
 
-### 4.1 Why `File.GetFiles` is unusable for Lua files
+### 4.1 What works on each side
 
-- Lua files are **encrypted**; they are not plain text on disk and cannot be listed or read through `File` methods on the client.
-- `.lua` is outside the `File` extension whitelist (§3.1) → `File.GetFiles`/`File.Read` on a `.lua` path throws.
-- `File.GetFiles` on the client only sees the `.transient/` folder anyway.
+| Need | Server | Client |
+|------|--------|--------|
+| Enumerate the **current** package's `.lua` files | `Package.GetFiles(dir, ".lua")` (recursive) | `Package.GetFiles(dir, ".lua")` (recursive) |
+| Enumerate **another** package's `.lua` files | `File.GetFiles("Packages/<pkg>/<dir>", ".lua", -1)` (full disk access) | ❌ impossible (see below) |
+| Load a `.lua` file of **any** downloaded package | `Package.LoadFile("<pkg>/<path>.lua")` | `Package.LoadFile("<pkg>/<path>.lua")` |
 
-### 4.2 The per-environment technique (works on BOTH sides)
+- Lua files are **encrypted**; they are not plain text on disk and cannot be read through `File` methods on the client.
+- `.lua` is outside the `File` extension whitelist (§3.1) → the `File` **constructor** throws on a `.lua` path. `File.GetFiles` / `File.Exists` / `File.CreateDirectory` are **not** blocked by the whitelist and work for enumeration on the server.
+- `File.GetFiles` on the client only sees the `.transient/` folder anyway (and never the encrypted package files).
+- `File.GetFiles` **raises** a native filesystem error when the searched directory does not exist or the path is a file → always guard with `File.Exists(search)` first (server side).
+- `Package.GetFiles` returns paths **relative to the package root** (the `dir` prefix is included in each entry). `File.GetFiles` returns paths **relative to the server root** (the search path is included) — strip the search prefix before use.
 
-Each package has its own Lua environment, whose `Package` table refers to **that package**. Calling `Package.GetFiles` from the target package's environment therefore enumerates files **from that package's root** — for any loaded package, on the server and on the client.
+### 4.2 `Package.GetFiles` resolves the CALLING package, not the target environment
 
-```lua
--- Resolve the target package's environment (scan the registry environments)
-local function GetPackageEnvironment(package_name)
-    local reg = debug.getregistry()
-    for env, _ in pairs(reg.environments) do
-        if env.Package.GetName() == package_name then
-            return env
-        end
-    end
-end
+Each package has its own Lua environment, but calling `Package.GetFiles` through another package's environment table (`pkg_env.Package.GetFiles(...)`) does **NOT** enumerate that package's files — the engine resolves the package of the chunk that calls `GetFiles` (the caller's package). This was verified empirically:
 
--- Enumerate a loaded package's .lua files under a folder (recursive)
-local function GetPackageLuaFiles(package_name, dir)
-    local pkg_env = GetPackageEnvironment(package_name)
-    if not pkg_env then return {} end          -- package not loaded
-    return pkg_env.Package.GetFiles(dir, ".lua") or {}
-end
-```
+- `pkg_env.Package.GetFiles(...)` called from package A's code returns package **A**'s files, regardless of which environment table is used to reach the `Package` class.
+- Even running a chunk with the target environment as its `_ENV` (e.g. `Package.LoadFile(...)` returned function invoked with the target env, or a helper function defined inside the target package's `Collider.lua` manifest) does NOT change the resolution — the chunk is tagged with the package that called `LoadFile`.
 
-Rules:
+Consequences:
 
-- `pkg_env.Package.GetFiles(path_filter, extension_filter)` resolves relative to the target package's root; returns names relative to `path_filter`; filter with `".lua"`.
-- The target package **must be loaded** for its environment to exist in `debug.getregistry().environments`. A missing environment → return `{}`.
-- Sort results for deterministic ordering; deduplicate when aggregating multiple patterns.
-- This is the only reliable way to enumerate Lua test/source files on the client.
+- On the **client**, only the **current** package's files can be enumerated (`Package.GetFiles`). There is no engine API to list another package's downloaded files on the client.
+- To run tests or scripts from another package's files on the client, the **server must send the explicit file list** (e.g. via a remote event); the client loads each path with `Package.LoadFile` (loading works for any downloaded package — see §4.3).
+- On the **server**, `File.GetFiles` enumerates any package (full disk access), so server-side resolution of another package's files works.
 
 ### 4.3 Loading a package's Lua file (server or client)
 
@@ -138,12 +129,15 @@ Use `Package.LoadFile` / `Package.Require` — they support the same searchers, 
 
 ```lua
 -- Load a file from ANY loaded/downloaded package (client or server)
-local func = Package.LoadFile("my-package/Shared/Collider.lua")  -- nil + err if missing
-local ok, data = pcall(func)                                     -- run it (external code)
+local ok, func = pcall(Package.LoadFile, "my-package/Shared/Collider.lua")  -- probe!
+if ok and func then
+    local run_ok, data = pcall(func)   -- run it (external code)
+end
 ```
 
 - Clients can only load files that were downloaded to them (§2): `Client/` and `Shared/` `.lua` files of each package.
-- `Package.LoadFile` returns `nil, error` when the file does not exist → use it as the existence probe.
+- **`Package.LoadFile` RAISES a runtime error when the file does not exist** (`File '...' not found!` plus the searcher list) — it does NOT return `nil, error`. Use it as an existence probe only inside `pcall`.
+- **Syntax errors are swallowed**: when the file fails to compile, the engine logs `Lua Error on loading file ...: syntax error` and `Package.LoadFile` still returns a (stub) function — syntax errors cannot be detected from the return value.
 
 ---
 
@@ -163,7 +157,7 @@ all io.* functions (io.open, io.read, io.write, io.popen, ...)
 
 1. **Prefer everything else first.** Before considering `io.*`, exhaust in order:
    - the `File` class (whitelisted extensions, §3);
-   - `Package.LoadFile` / `Package.Require` searchers and the per-environment `Package.GetFiles` (§4);
+   - `Package.LoadFile` / `Package.Require` searchers and `Package.GetFiles` (current package only; server: `File.GetFiles` for any package — §4);
    - engine APIs (`JSON`, `TOML`, `Database`, remote events, `HTTP`, ...).
 2. **Ask the user / inform the user.** Only use `--enable_unsafe_libs` when:
    - the user **explicitly** asks for it, **or**
@@ -181,8 +175,9 @@ all io.* functions (io.open, io.read, io.write, io.popen, ...)
 | Write a file (client) | `File` class | Whitelisted extension; inside `Packages/.transient/` |
 | Read a shipped package file (client) | `File` class | Whitelisted extension; read-only; `../<pkg>/Client|Shared/...` |
 | Serve a UI to the client | WebUI (`Client/Ui/`) | `.html`/`.css`/`.js` downloaded but NOT `File`-readable; images readable if whitelisted |
-| Enumerate a package's Lua files (either side) | `pkg_env.Package.GetFiles(dir, ".lua")` | Target package must be loaded |
-| Load a package's Lua file (either side) | `Package.LoadFile("<pkg>/<path>.lua")` | File must be downloaded on the client (`Client/`/`Shared/`) |
+| Enumerate a package's Lua files (server) | `File.GetFiles("Packages/<pkg>/<dir>", ".lua", -1)` (guard with `File.Exists`) | Any package; paths are server-root-relative — strip the search prefix |
+| Enumerate the current package's Lua files (client) | `Package.GetFiles(dir, ".lua")` | Current package only; cross-package enumeration impossible on the client — use a server-sent file list |
+| Load a package's Lua file (either side) | `Package.LoadFile("<pkg>/<path>.lua")` inside `pcall` (raises when missing) | File must be downloaded on the client (`Client/`/`Shared/`) |
 | Access non-whitelisted extensions / raw filesystem (server) | `--enable_unsafe_libs` (`io.*`) | §5 policy; server only; user informed |
 
 ---
