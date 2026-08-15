@@ -6,16 +6,16 @@ This guide documents the configuration files utilized by the Nanos World server,
 
 ## 🖥️ Server Configuration (`Config.toml`)
 
-The server's root **[Config.toml](../../Config.toml)** controls networking, player constraints, server listing visibility, tickrates, and active packages.
+The server's root **[Config.toml](../../Config.toml)** controls networking, player constraints, server listing visibility, tickrates, and active packages. [verified 2026-08-15 · Nanos 1.151.2 — the live server loads exactly these sections]
 
 ### Key Sections:
 * **`[discover]`**: Configures the server's public listing profile (name, port descriptions, TCP/UDP ports, query ports).
 * **`[general]`**: Dictates server password credentials, auth tokens, player count ceilings, and banned account IDs.
 * **`[game]`**: Loads active gamemodes, scripts, loading screens, and asset packs:
-  - `game_mode = "core"`: Loads the primary gamemode package (only one active at a time).
-  - `packages = [ "spawn", "hud", "inventory" ]`: Array list of active script packages.
-  - `assets = [ "DefaultAssetPack" ]`: Array list of active asset packs loaded into memory.
-* **`[optimization]`**: Controls network payload rates (`max_send_rate`) and logic ticks (`max_tick_rate = 30` Hz).
+  - `game_mode = "core"`: Loads the primary gamemode package (only one active at a time). [inferred — not probeable here (no gamemode package installed); restatement of the official package guide]
+  - `packages = [ "spawn", "hud", "inventory" ]`: Array list of active script packages. [verified 2026-08-15 · Nanos 1.151.2]
+  - `assets = [ "DefaultAssetPack" ]`: Array list of active asset packs loaded into memory. [verified 2026-08-15 · Nanos 1.151.2 — an asset reference to a non-listed pack raises `Asset Pack 'X' not found!`]
+* **`[optimization]`**: Controls network payload rates (`max_send_rate`) and logic ticks (`max_tick_rate = 30` Hz). [verified 2026-08-15 · Nanos 1.151.2 — `Server.GetTickRate()` returns 30]
 
 ---
 
@@ -36,15 +36,15 @@ version = "0.1.0"
 Depending on the type of package, specific settings apply:
 
 #### A. Script Packages (`[script]`)
-Normal modular script package configurations:
-* `auto_cleanup = true`: Automatically destroys all entities (props, triggers) spawned by the package when it unloads.
+Normal modular script package configurations: [verified 2026-08-15 · Nanos 1.151.2 — schema matches live `Package.toml` files]
+* `auto_cleanup = true`: Automatically destroys all entities (props, triggers) spawned by the package when it unloads. [verified 2026-08-15 · Nanos 1.151.2 — `package reload <pkg>` destroyed the package's spawned Trigger and a fresh one was created, count stayed 1]
 * `packages_requirements = [ "hello-world" ]`: Lists other packages that must load before this one.
 * `assets_requirements = [ "DefaultAssetPack" ]`: Lists asset packs required by this package's visuals.
 
 #### B. Gamemode Packages (`[game_mode]`)
 Special single-instance packages defining global loop parameters:
 * `compatible_maps = [ "default-blank-map" ]`: Suggests compatible maps for the server panel.
-* **`[custom_settings]`**: Mounts custom settings accessible via `Server.GetCustomSettings()`:
+* **`[custom_settings]`**: Mounts custom settings accessible via `Server.GetCustomSettings()`: [verified 2026-08-15 · Nanos 1.151.2 — values set via the `--custom_settings` CLI flag land in `GetCustomSettings()` (`"true"` parses to boolean)]
   ```toml
   [custom_settings]
   dev_mode = { label = "Developer Mode", type = "boolean", default = false }
@@ -63,7 +63,7 @@ Specific setups linking map assets and custom spawn tables:
 
 ## 🎨 Asset Pack Configuration (`Assets.toml`)
 
-To load custom Unreal Engine content (textures, meshes, sounds, and animations), asset packs require an **`Assets.toml`** file in their root folder under the server's `Assets/` directory.
+To load custom Unreal Engine content (textures, meshes, sounds, and animations), asset packs require an **`Assets.toml`** file in their root folder under the server's `Assets/` directory. [inferred — no asset pack is installed on the audit server (`Assets/` is empty); schema is a restatement of the official `config-files/` templates]
 
 ### Key Sections:
 * **`[unreal]`**: Mounts folders matching compiles compiled in Unreal:
@@ -89,7 +89,7 @@ local rock = Prop(Vector(0, 0, 0), Rotator(0, 0, 0), "MyAssetPack::SM_Rock")
 
 ## 📦 Nanos Default Asset Pack (`DefaultAssetPack.toml`)
 
-Nanos World comes pre-bundled with a comprehensive library of built-in assets. The configuration file **[DefaultAssetPack.toml](official/config-files/DefaultAssetPack.toml)** registers these pre-installed resources.
+Nanos World comes pre-bundled with a comprehensive library of built-in assets. The configuration file **[DefaultAssetPack.toml](official/config-files/DefaultAssetPack.toml)** registers these pre-installed resources. [inferred — the pack is not installed/loaded on the audit server; referenced in the official `config-files/` templates and by the official docs' lowercase `nanos-world::` asset namespace]
 
 ### 🌟 Key Benefit: Zero Client Downloads
 Because these assets are already part of the base Nanos client:

@@ -9,14 +9,14 @@ This document details the network boundary separating the headless server from t
 Nanos World provides a built-in remote event bus for executing Lua scripts across the network boundary.
 
 ### 1. Client to Server (Client ➔ Server)
-Clients send requests to the server. 
+Clients send requests to the server. [verified 2026-08-15 · Nanos 1.151.2]
 
 ```lua
 -- Client-side invocation:
 Events.CallRemote("RequestVehicleSpawn", Reliability.Reliable, "sedan_01")
 ```
 
-When receiving this event, the server **implicitly** receives the sending `Player` object as the first parameter:
+When receiving this event, the server **implicitly** receives the sending `Player` object as the first parameter: [verified 2026-08-15 · Nanos 1.151.2 — server-side `SubscribeRemote` handler receives `(player, args...)`]
 
 ```lua
 -- Server-side subscription:
@@ -28,7 +28,7 @@ end)
 ```
 
 ### 2. Server to Client (Server ➔ Client)
-The server can target specific players or broadcast to multiple players.
+The server can target specific players or broadcast to multiple players. [verified 2026-08-15 · Nanos 1.151.2 — round-trip probes confirmed: server `CallRemote(name, player, reliability, args...)` delivers args as-sent to the client handler; client handlers do NOT get a player prepended]
 
 ```lua
 -- Server sending to a single client:
@@ -63,14 +63,17 @@ Unreal Engine clients display custom menus (inventories, bank UIs, garages, char
 ```
 
 ### 1. Spawning a UI
-WebUI is spawned locally on the client and is completely hidden from the server.
+WebUI is spawned locally on the client and is completely hidden from the server. [verified 2026-08-15 · Nanos 1.151.2]
 ```lua
 -- Client/Index.lua
-local atm_ui = WebUI("ATM Menu", "file:///Client/ui/atm.html")
-atm_ui:SetVisible(false) -- Keep hidden until player interacts with ATM
+local atm_ui = WebUI("ATM Menu", "file://UI/atm.html")  -- path relative to the package's Client/ folder
+atm_ui:SetVisibility(WidgetVisibility.Hidden) -- Keep hidden until player interacts with ATM
 ```
 
+> **Note (2026-08-15 correction):** the HTML path uses the canonical `file://UI/atm.html` form (relative to the calling package's `Client/` folder) — the older `file:///Client/ui/atm.html` (three slashes + `Client/` prefix) is not the documented searcher form. Visibility is controlled with the documented `SetVisibility(WidgetVisibility.X)` (see `Classes/WebUI.json`).
+
 ### 2. Passing Data to WebUI (Lua ➔ JS)
+[verified 2026-08-15 · Nanos 1.151.2 — `CallEvent` reaches JS `Events.Subscribe` handlers]
 ```lua
 -- Client/Index.lua
 atm_ui:CallEvent("RenderAccounts", {
@@ -89,6 +92,7 @@ Events.Subscribe("RenderAccounts", function(accounts) {
 ```
 
 ### 3. Sending Data back to Lua (JS ➔ Lua)
+[verified 2026-08-15 · Nanos 1.151.2 — JS `Events.Call` reaches `ui:Subscribe` handlers; end-to-end round trip through a real `Client/Ui/` HTML page verified]
 ```javascript
 // Client/ui/atm.js
 function onDepositSubmit(amount) {
@@ -118,6 +122,8 @@ During package load (`Package.Subscribe("Load", ...)` or top-level `Client/Index
 Calling `Events.CallRemote(...)` at package load time will fail on the server with:
 > `ERROR: Player not found for Remote Event '<EventName>'. Maybe it was called too early by the Client?`
 
+[verified 2026-08-15 · Nanos 1.151.2 — exact error reproduced server-side by calling `CallRemote` from a package's `Client/Index.lua` on a first join; the client-side call itself returns without raising and the event is dropped]
+
 ### Standard Solution: Defer Remote Calls Until Player Spawn
 Always delay initial remote calls until `SpawnLocalPlayer` has fired. To handle mid-game package reloads (where `Client.GetLocalPlayer()` is already valid), use the following pattern:
 
@@ -145,7 +151,7 @@ end
 For complex gamemodes and packages, a cleaner architectural solution is to implement a **Server-Driven Initialization Gate**. This avoids needing `SpawnLocalPlayer` checks scattered throughout client code and ensures all entities and server configuration values are fully initialized before client Lua scripts load.
 
 1. **Server-Side (`Server/Index.lua`)**:
-   Listen to `Player.Subscribe("Spawn", ...)` and dispatch a reliable remote event (`"PackageName:ClientReady"`) containing server configuration data (e.g. map settings, team assignments, inventory state).
+   Listen to `Player.Subscribe("Spawn", ...)` and dispatch a reliable remote event (`"PackageName:ClientReady"`) containing server configuration data (e.g. map settings, team assignments, inventory state). [`Player.Subscribe("Spawn")` is a valid BaseEntity event [verified 2026-08-15 · Nanos 1.151.2] — official API `Classes/BaseEntity.json`]
 
 2. **Client-Side (`Client/Index.lua`)**:
    Keep client entry point minimal. Wait for `"PackageName:ClientReady"` remote event before loading client sub-modules (`Package.Require`), initializing WebUI, or firing remote events.

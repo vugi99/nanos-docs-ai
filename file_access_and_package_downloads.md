@@ -24,10 +24,13 @@ When a client connects, the game downloads the following for **each loaded packa
 | Item | All package types | Map packages |
 |------|:---:|:---:|
 | `Package.toml` (package configuration) | ✅ | ✅ |
-| `Map.toml` (map configuration) | ❌ | ✅ |
+| `Map.toml` (map configuration) | ❌ | ✅ (see note below) |
 | `.lua` files under `Client/` (all subfolders) | ✅ | ✅ (if present) |
 | `.lua` files under `Shared/` (all subfolders) | ✅ | ✅ (if present) |
 | WebUI resources (`.html`, `.css`, `.js`, and image formats such as `.png`/`.jpg`/`.webp`, typically under `Client/Ui/`) | ✅ | ✅ (if present) |
+
+> [!NOTE]
+> `Map.toml` row: no map package in the audit server ships a `Map.toml` (the built-in `default-blank-map` downloads only `Package.toml`), so this row could not be confirmed at disk level this session; it is a restatement of the official package guide. [inferred]
 
 **Nothing else** from the package is downloaded to clients:
 
@@ -38,7 +41,7 @@ When a client connects, the game downloads the following for **each loaded packa
 > **Engine note** (official docs, `core-concepts/packages/packages-guide.mdx`): "Only **Client** and **Shared** folders will be sent and loaded by the clients when they connect." Within those folders, the engine downloads the Lua scripts and the WebUI resources; everything else is not available on the client.
 
 > [!IMPORTANT]
-> **Clients cache downloaded packages and are not auto-updated.** After a client has connected, editing a package's `.lua` files on the server disk does **not** push changes to that client. Run `package reload all` (server console) to re-download and reload the changed packages on the client. [verified 2026-08-14 · Nanos 1.151.2]
+> **Clients cache downloaded packages and are not auto-updated.** After a client has connected, editing a package's `.lua` files on the server disk does **not** push changes to that client. Run `package reload all` (server console) to re-download and reload the changed packages on the client. [verified 2026-08-15 · Nanos 1.151.2]
 
 ### Consequences for script design
 
@@ -61,19 +64,21 @@ Only the following extensions can be accessed at all — trying to open any othe
 .txt .dat .json .toml .xml .csv .log .png .jpg .jpeg .webp .webm .mp3 .wav .ogg .mp4
 ```
 
-[verified 2026-08-14 · Nanos 1.151.2] — source: `official/docs/docs/scripting-reference/classes/file.mdx`.
+[verified 2026-08-15 · Nanos 1.151.2] — source: `official/docs/docs/scripting-reference/classes/file.mdx`.
 
 - `.lua` is **not** in the whitelist → `File` cannot read or write Lua files on either side.
 - Use the `File` class for everything (never `io.*` unless §5 applies). All files are opened in binary mode. Always call `file:Close()` explicitly.
 
 ### 3.2 Access scope per side
 
+[verified 2026-08-15 · Nanos 1.151.2] — all rows probed on a live server/client this session.
+
 | Side | Read | Write | Default directory |
 |------|------|-------|-------------------|
 | **Server** | Any file inside the server folder (where the executable lives), including `Packages/` | Same as read | Server executable folder |
 | **Client** | Any file inside the client's cached `Packages/` folder (e.g. `../my-package/Client/MyFile.json` — read-only) | **Only** inside `Packages/.transient/` | Client's cached `Packages/.transient/` folder |
 
-- **Server exception**: `Config.toml` (the server configuration file) **cannot** be read or written via the `File` class.
+- **Server exception**: `Config.toml` (the server configuration file) **cannot** be read or written via the `File` class. [verified 2026-08-15 · Nanos 1.151.2 — `File("Config.toml", ...)` raises `Cannot access Server's Config.toml file due security reasons!`]
 - Client paths in the `File` constructor are relative to `Packages/.transient/`; write access is permitted **only** inside `.transient/` itself.
 - The extension whitelist is enforced on both sides and for both reads and writes.
 
@@ -109,15 +114,15 @@ f:Close()
 | Enumerate **another** package's `.lua` files | `File.GetFiles("Packages/<pkg>/<dir>", ".lua", -1)` (full disk access) | ❌ impossible (see below) |
 | Load a `.lua` file of **any** downloaded package | `Package.LoadFile("<pkg>/<path>.lua")` | `Package.LoadFile("<pkg>/<path>.lua")` |
 
-- Lua files are **encrypted**; they are not plain text on disk and cannot be read through `File` methods on the client.
-- `.lua` is outside the `File` extension whitelist (§3.1) → the `File` **constructor** throws on a `.lua` path. `File.GetFiles` / `File.Exists` / `File.CreateDirectory` are **not** blocked by the whitelist and work for enumeration on the server.
-- `File.GetFiles` on the client only sees the `.transient/` folder anyway (and never the encrypted package files).
-- `File.GetFiles` **raises** a native filesystem error when the searched directory does not exist or the path is a file → always guard with `File.Exists(search)` first (server side). [verified 2026-08-14 · Nanos 1.151.2]
+- Lua files are **encrypted**; they are not plain text on disk (client cache files verified to be encrypted binaries) and cannot be read through `File` methods on the client. [verified 2026-08-15 · Nanos 1.151.2]
+- `.lua` is outside the `File` extension whitelist (§3.1) → the `File` **constructor** throws on a `.lua` path. `File.GetFiles` / `File.Exists` / `File.CreateDirectory` are **not** blocked by the whitelist and work for enumeration on the server. [verified 2026-08-15 · Nanos 1.151.2]
+- **Correction (2026-08-15):** on the client, `File.GetFiles("../<pkg>/<dir>", ...)` DOES enumerate downloaded package files — including `.lua` file names (e.g. `../audit-probe/Shared`, `.lua` → `audit-probe/Shared/Index.lua`). The older claim that client `File.GetFiles` "only sees the `.transient/` folder and never the encrypted package files" is wrong for enumeration. Reading those files remains impossible (encryption + whitelist), and `File.GetFiles(".")` only surfaces `.transient/` content. [verified 2026-08-15 · Nanos 1.151.2]
+- `File.GetFiles` **raises** a native filesystem error when the searched directory does not exist or the path is a file → always guard with `File.Exists(search)` first (server side). [verified 2026-08-15 · Nanos 1.151.2]
 - `Package.GetFiles` returns paths **relative to the package root** (the `dir` prefix is included in each entry). `File.GetFiles` returns paths **relative to the server root** (the search path is included) — strip the search prefix before use.
 
 ### 4.2 `Package.GetFiles` resolves the CALLING package, not the target environment
 
-Each package has its own Lua environment, but calling `Package.GetFiles` through another package's environment table (`pkg_env.Package.GetFiles(...)`) does **NOT** enumerate that package's files — the engine resolves the package of the chunk that calls `GetFiles` (the caller's package). [verified 2026-08-14 · Nanos 1.151.2]
+Each package has its own Lua environment, but calling `Package.GetFiles` through another package's environment table (`pkg_env.Package.GetFiles(...)`) does **NOT** enumerate that package's files — the engine resolves the package of the chunk that calls `GetFiles` (the caller's package). [verified 2026-08-15 · Nanos 1.151.2]
 
 - `pkg_env.Package.GetFiles(...)` called from package A's code returns package **A**'s files, regardless of which environment table is used to reach the `Package` class.
 - Even running a chunk with the target environment as its `_ENV` (e.g. `Package.LoadFile(...)` returned function invoked with the target env, or a helper function defined inside the target package's `Collider.lua` manifest) does NOT change the resolution — the chunk is tagged with the package that called `LoadFile`.
@@ -141,8 +146,8 @@ end
 ```
 
 - Clients can only load files that were downloaded to them (§2): `Client/` and `Shared/` `.lua` files of each package.
-- **`Package.LoadFile` RAISES a runtime error when the file does not exist** (`File '...' not found!` plus the searcher list) — it does NOT return `nil, error`. Use it as an existence probe only inside `pcall`. [verified 2026-08-14 · Nanos 1.151.2]
-- **Syntax errors are swallowed**: when the file fails to compile, the engine logs `Lua Error on loading file ...: syntax error` and `Package.LoadFile` still returns a (stub) function — syntax errors cannot be detected from the return value. [verified 2026-08-14 · Nanos 1.151.2]
+- **`Package.LoadFile` RAISES a runtime error when the file does not exist** (`File '...' not found!` plus the searcher list) — it does NOT return `nil, error`. Use it as an existence probe only inside `pcall`. [verified 2026-08-15 · Nanos 1.151.2]
+- **Syntax errors are swallowed**: when the file fails to compile, the engine logs `Lua Error on loading file ...: syntax error` and `Package.LoadFile` still returns a (stub) function — syntax errors cannot be detected from the return value. [verified 2026-08-15 · Nanos 1.151.2]
 
 ---
 
@@ -157,6 +162,8 @@ all io.* functions (io.open, io.read, io.write, io.popen, ...)
 ```
 
 > Official reference: `core-concepts/server-manual/server-configuration.mdx` (flag row). Blog changelog: `official/docs/blog/2023-09-06-august.mdx`.
+
+[verified 2026-08-15 · Nanos 1.151.2] — without the flag, `io.open`/`os.getenv`/`os.rename` raise `Called a disabled unsafe function. To be able to run it (only on server side), start the server with '--enable_unsafe_libs' (at your own risk).`; with the flag, `io.open`, `os.getenv` and `os.rename` succeed (probed server-side).
 
 ### Agent policy for using it
 

@@ -13,7 +13,7 @@ The server runs as a dedicated CLI process (`NanosWorldServer.exe`) in a headles
   - Role, permission, and economy validations.
   - Spawning entities (Actors, Pawns, Vehicles) and assigning network ownership.
   - Dictating game rules and coordinates.
-- **Resource constraints**: Network tick rate is configured in `Config.toml` (default `30Hz`). CPU utilization is minimized by keeping it free of spatial query overload or visual calculations.
+- **Resource constraints**: Network tick rate is configured in `Config.toml` (default `30Hz`). CPU utilization is minimized by keeping it free of spatial query overload or visual calculations. [verified 2026-08-15 · Nanos 1.151.2 — `Server.GetTickRate()` returns 30 with the default config]
 
 ---
 
@@ -25,7 +25,7 @@ Clients execute inside the full Unreal Engine 5 game client:
 - **VOIP playback**: Render spatialized voice chat (3D VOIP).
 
 ### Local Player Lifecycle (first join vs. package reload)
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - On a client's **first join**, `Client.GetLocalPlayer()` is `nil` while `Client/Index.lua` loads. It only becomes valid after `Client.Subscribe("SpawnLocalPlayer", ...)` fires.
 - On **package reload** (`package reload all`), the local player is already spawned, so `Client.GetLocalPlayer()` is valid at script load time.
@@ -44,7 +44,7 @@ end
 ```
 
 ### Client Packages Are Not Auto-Updated
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 A connected client keeps a cached copy of each package's Lua files. Editing `.lua` files on disk does **not** push changes to clients. Run `package reload all` (server console) to re-download and reload changed packages on the client.
 
@@ -74,14 +74,14 @@ sequenceDiagram
 ### Remote Event Guidelines
 1. **Never trust the client**: The client sends input requests (e.g. `"I want to buy item X"`). The server must validate money, proximity, and inventory space before executing the transaction.
 2. **Authority-first execution**: The server controls the authoritative state. The client only displays representations of that state.
-3. **Use reliability rules**: Important actions (e.g. purchasing items, updating characters) must use `Reliability.Reliable` network events. Trivial visual effects (e.g. particles, temporary sync values) can use `Reliability.Unreliable`.
-4. **Defer Client Remote Calls**: Never call `Events.CallRemote(...)` directly at package load time (`Package.Subscribe("Load", ...)`). Always defer until `SpawnLocalPlayer` event fires or `Client.GetLocalPlayer():IsValid()` is true to avoid `Player not found for Remote Event` server errors.
+3. **Use reliability rules**: Important actions (e.g. purchasing items, updating characters) must use `Reliability.Reliable` network events. Trivial visual effects (e.g. particles, temporary sync values) can use `Reliability.Unreliable`. [verified 2026-08-15 · Nanos 1.151.2 — both enum values accepted; `Reliable` is the default]
+4. **Defer Client Remote Calls**: Never call `Events.CallRemote(...)` directly at package load time (`Package.Subscribe("Load", ...)`). Always defer until `SpawnLocalPlayer` event fires or `Client.GetLocalPlayer():IsValid()` is true to avoid `Player not found for Remote Event` server errors. [verified 2026-08-15 · Nanos 1.151.2 — a `CallRemote` at client-script load reproduced the exact server error `Player not found for Remote Event '<EventName>'. Maybe it was called too early by the Client?`; the call itself does not raise client-side, it is dropped]
 
 ---
 
 ## 📦 Package Execution & Loading Order
 
 When a package is loaded, the Lua files loading order is:
-`Shared/Index.lua` --> `[Side]/Index.lua` (`Server/Index.lua` on the server or `Client/Index.lua` on the client).
+`Shared/Index.lua` --> `[Side]/Index.lua` (`Server/Index.lua` on the server or `Client/Index.lua` on the client). [verified 2026-08-15 · Nanos 1.151.2 — probe package logging load order on both sides]
 
-These `Index.lua` files are loaded automatically by the engine upon package initialization. There is **no need** to call `Package.Require` to load one `Index.lua` from another.
+These `Index.lua` files are loaded automatically by the engine upon package initialization. There is **no need** to call `Package.Require` to load one `Index.lua` from another. [verified 2026-08-15 · Nanos 1.151.2]

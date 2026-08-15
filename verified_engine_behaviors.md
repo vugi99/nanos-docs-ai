@@ -32,18 +32,18 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 ## 1. Package loading
 
 ### `Package.LoadFile` raises on missing files (does NOT return `nil, err`)
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - `Package.LoadFile("missing.lua")` raises a runtime error (`File '...' not found!` plus the searcher list). It does **not** return `nil, error`.
 - Use it as an existence probe only inside `pcall`.
 
 ### Syntax errors are swallowed by `Package.LoadFile`
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - When a file fails to compile, the engine logs `Lua Error on loading file ...: syntax error`, but `Package.LoadFile` still returns a (stub) function. Syntax errors cannot be detected from the return value.
 
 ### `Package.GetFiles` resolves the CALLING package, not the target environment
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - `pkg_env.Package.GetFiles(...)` called from package A returns package **A**'s files, regardless of which environment table is used to reach the `Package` class — the engine resolves the package of the chunk that called `GetFiles`.
 - Server-side: enumerate **any** package with `File.GetFiles("Packages/<pkg>/<dir>", ".lua", -1)`.
@@ -54,7 +54,7 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 ## 2. The `File` class
 
 ### Extension whitelist (applies to reads AND writes)
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 ```
 .txt .dat .json .toml .xml .csv .log .png .jpg .jpeg .webp .webm .mp3 .wav .ogg .mp4
@@ -65,12 +65,12 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 - `File.GetFiles`, `File.Exists`, and `File.CreateDirectory` are **not** blocked by the whitelist.
 
 ### `File.GetFiles` raises when the directory does not exist
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - `File.GetFiles` raises a native filesystem error when the searched directory does not exist or the path is a file. Always guard with `File.Exists(search)` first (server side).
 
 ### Path formats returned by `GetFiles`
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - `File.GetFiles` returns paths **relative to the server root** (the search path is included). Strip the search prefix before use.
 - `Package.GetFiles` returns paths **relative to the package root** (the `dir` prefix is included).
@@ -80,7 +80,7 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 ## 3. Events & remote calls
 
 ### `Events.Subscribe` only listens for custom events; class events use `<Class>.Subscribe`
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - `Events.Subscribe(name, cb)` listens for a local **custom** event triggered by `Events.Call(name)`.
 - Engine events declared on a static class are subscribed via `<Class>.Subscribe(name, cb)`, e.g.:
@@ -90,7 +90,7 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 - Common bug: `Events.Subscribe("LogEntry", ...)` never fires — it must be `Console.Subscribe("LogEntry", ...)`.
 
 ### Remote events do not self-deliver
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - A remote event sent with `Events.CallRemote` / `Events.BroadcastRemote` is **not** delivered back to the sender (no self-delivery). To also handle it locally, invoke the handler directly.
 
@@ -99,19 +99,19 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 ## 4. Client lifecycle
 
 ### `Client.GetLocalPlayer()` is nil on first join
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - On a client's **first join**, `Client.GetLocalPlayer()` is `nil` while `Client/Index.lua` loads; it only becomes valid after `Client.Subscribe("SpawnLocalPlayer", ...)` fires.
 - On **package reload** (`package reload all`), the local player is already spawned, so `Client.GetLocalPlayer()` is valid at script load time.
 - Defer client→server remote calls until `SpawnLocalPlayer` fires (or until `Client.GetLocalPlayer()` is non-nil).
 
 ### `Player.Ready` fires once — it does NOT re-fire on package reload
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - `Player.Subscribe("Ready", ...)` (server-side) fires when the client "fully joined, loaded the map and all entities and is ready to play". It is one-shot per join and does **not** fire again when packages are reloaded. Do not rely on it as a "client reloaded" signal.
 
 ### Lua files are NOT auto-updated on the client
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - A connected client keeps a cached/stale copy of a package's Lua files. Editing `.lua` files on disk does **not** push changes to clients. Run `package reload all` (server console) to re-download and reload the changed packages on the client.
 
@@ -120,9 +120,77 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 ## 5. Concurrency
 
 ### Coroutines can yield through `pcall` / `xpcall`
-[verified 2026-08-14 · Nanos 1.151.2]
+[verified 2026-08-15 · Nanos 1.151.2]
 
 - Lua coroutines may `yield` across `pcall`/`xpcall` boundaries in the Nanos runtime (validated by the collider `Async.lua` session runner, including yield-through-`xpcall`).
+
+---
+
+## 6. API signatures & console gotchas
+
+### `Timer.SetTimeout` / `Timer.SetInterval` take the callback FIRST
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- Signature: `Timer.SetTimeout(callback, milliseconds, ...)` — the callback is the **1st** parameter, milliseconds the 2nd. Passing `(800, function() end)` raises `Expected 'function', got 'number' in the 1st parameter.` (official: `StaticClasses/Timer.json`).
+
+### `Console` exposes only `Log` / `Warn` / `Error` — `Console.log` is nil
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- The static functions are `Console.Log`, `Console.Warn`, `Console.Error` (plus `RegisterCommand`/`RunCommand`/`Debug`/`Subscribe`/`Unsubscribe`). `Console.log` (lowercase) does not exist — calling it raises `attempt to call a nil value`.
+
+### `GetPairs()` returns a NON-indexable iterator table
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- `Player.GetPairs()` (and other `GetPairs` results) returns a special table where `#t` reports the count and `pairs(t)` iterates, but **`t[1]` is `nil`** and `ipairs(t)` iterates nothing. Use `for _, v in pairs(t)` (or engine iteration) — never `t[i]` indexing.
+
+### `lua_run` / `client_lua_run` chunks have a fake current-file path
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- Snippets run via `lua_run` / `client_lua_run` are chunks named `"lua_run"` / `"client_lua"`. Path-relative APIs (`Package.GetFiles("Server", ".lua")`, etc.) then resolve against a fake `Packages/lua_run` path and raise `filesystem error: ... [/home/.../Packages/lua_run]`. Probe path-relative behavior by loading a **real package file** (`Package.LoadFile("pkg/Server/x.lua")` and calling it) instead of from the snippet itself.
+
+### `Server.GetVersion()` returns the engine version programmatically
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- `Server.GetVersion()` returns the same value as the `Server Version:` startup banner line (e.g. `1.151.2`).
+
+---
+
+## 7. Server & client file/sandbox facts
+
+### `Config.toml` cannot be opened via the `File` class (server)
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- `File("Config.toml", ...)` raises `Cannot access Server's Config.toml file due security reasons!` for both read and write.
+
+### Asset packs must be listed in `Config.toml` `[game].assets`
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- Spawning an entity with an unloaded pack raises `Asset Pack 'X' not found! Make sure it exists and/or is being correctly loaded!` (observed with `"DefaultAssetPack::SM_Cube"` on a server with `assets = []`). The official built-in pack namespace is lowercase `nanos-world::` (per official docs, e.g. `StaticMesh(..., "nanos-world::SM_Cube")`).
+
+### Client `File.GetFiles` CAN enumerate downloaded package files
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- On the client, `File.GetFiles("../<pkg>/<dir>", ...)` enumerates downloaded package files — **including `.lua` file names** (e.g. `audit-probe/Shared/Index.lua`). Reading those files is still impossible (encryption + extension whitelist). This corrects the older claim that client `File.GetFiles` only sees `.transient/`.
+
+### Client Lua files are stored encrypted on disk
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- The client package cache (`AppData/Local/NanosWorld/Saved/Packages/<pkg>/...`) stores `.lua` files as encrypted binaries (not plaintext). Package downloads on the client match exactly: `Package.toml` + `Client/` and `Shared/` contents (`.lua` and subfolders, incl. WebUI resources like `.html`); `Server/` files and root-level files (README, docs, `.git`, licenses) are never downloaded.
+
+### Client `.transient/` writes land in `<client cache>/Packages/.transient/`
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- A client-side `File("name.txt", true, false)` writes to `<client-cache>/Saved/Packages/.transient/name.txt` (verified on disk after write+read round-trip).
+
+### WebUI: `SetVisibility` is the documented visibility function
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- `wui:SetVisibility(WidgetVisibility.Hidden)` is the documented function (`Classes/WebUI.json`) and is reflected in `wui:GetVisibility()`. Canonical HTML path for package UI files: `WebUI("Name", "file://UI/atm.html")` (relative to the package's `Client/` folder). The Lua↔JS bridge (`ui:CallEvent` → JS `Events.Subscribe`, JS `Events.Call` → `ui:Subscribe`) was verified end-to-end on a live client.
+
+### `--enable_unsafe_libs` gates `io.*` / unsafe `os.*` (server-side only)
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- Without the flag, `io.open`, `os.getenv`, `os.rename` raise: `Called a disabled unsafe function. To be able to run it (only on server side), start the server with '--enable_unsafe_libs' (at your own risk).` With the flag they work (verified: `io.open` write, `os.getenv`, `os.rename`).
 
 ---
 

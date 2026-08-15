@@ -93,14 +93,14 @@ my-package/
 
 #### Package Loading Order
 The Lua file loading order for a package is:
-`Shared/Index.lua` --> `[Side]/Index.lua` (`Server/Index.lua` on the server or `Client/Index.lua` on the client).
+`Shared/Index.lua` --> `[Side]/Index.lua` (`Server/Index.lua` on the server or `Client/Index.lua` on the client). [verified 2026-08-15 · Nanos 1.151.2]
 
-These `Index.lua` files are loaded automatically by the engine upon package start. There is **no need** to call `Package.Require` to require one `Index.lua` from another.
+These `Index.lua` files are loaded automatically by the engine upon package start. There is **no need** to call `Package.Require` to require one `Index.lua` from another. [verified 2026-08-15 · Nanos 1.151.2]
 
 ### 2. Events & Subscriptions
 
 #### Local Event Subscriptions
-Use `Events.Subscribe` to hook into engine/package lifecycle actions locally.
+Use `Events.Subscribe` to hook into engine/package lifecycle actions locally. [verified 2026-08-15 · Nanos 1.151.2 — `Events.Subscribe`/`Events.Call` fire locally; engine class events use `<Class>.Subscribe` instead, e.g. `Console.Subscribe("LogEntry")`]
 ```lua
 -- Subscribing to an event:
 Events.Subscribe("PlayerSpawn", function(player)
@@ -109,7 +109,7 @@ end)
 ```
 
 #### Package Hooks
-Listen for package-specific lifetime events:
+Listen for package-specific lifetime events: [verified 2026-08-15 · Nanos 1.151.2 — official API `StaticClasses/Package.json`]
 ```lua
 Package.Subscribe("Load", function()
     -- Run initialization logic (e.g., load database, create spawn points)
@@ -121,7 +121,7 @@ end)
 ```
 
 #### Cross-Boundary Remote Events
-To cross the boundary from client to server or vice versa:
+To cross the boundary from client to server or vice versa: [verified 2026-08-15 · Nanos 1.151.2 — round-trip probes; the server handler always receives the sending `Player` as its first parameter]
 ```lua
 -- 1. Client to Server
 -- Client/Index.lua
@@ -129,7 +129,7 @@ Events.CallRemote("DepositCash", 500)
 
 -- Server/Index.lua (Always receives the sending Player object as the first parameter)
 Events.SubscribeRemote("DepositCash", function(player, amount)
-    Console.log("Player " .. player:GetName() .. " deposited: " .. tostring(amount))
+    Console.Log("Player " .. player:GetName() .. " deposited: " .. tostring(amount))
 end)
 
 -- 2. Server to Client
@@ -142,16 +142,22 @@ Events.SubscribeRemote("NotifyUI", function(message)
 end)
 ```
 
+> [!NOTE]
+> The logging calls above use `Console.Log` (capital L) — `Console.log` (lowercase) does not exist and raises `attempt to call a nil value`. [verified 2026-08-15 · Nanos 1.151.2]
+
 ### 3. Spawning Entities & Asset References
-Entities must be spawned with correct parameters, and custom meshes require namespace prefixes.
+Entities must be spawned with correct parameters, and custom meshes require namespace prefixes. [verified 2026-08-15 · Nanos 1.151.2 — server-side entity spawn confirmed (asset-free `Trigger`); asset-based spawns require the asset pack listed in `Config.toml` `[game].assets` (else `Asset Pack 'X' not found!`)]
 ```lua
 -- Spawning standard weapon (built-in)
-local rifle = Weapon(Vector(0, 0, 100), Rotator(0, 0, 0), "NanosWorld::SK_Blaster")
+local rifle = Weapon(Vector(0, 0, 100), Rotator(0, 0, 0), "nanos-world::SK_Blaster")
 
 -- Spawning custom assets using double-colon syntax:
 -- "AssetPackName::AssetName" as configured in Assets.toml
 local customProp = Prop(Vector(100, 0, 100), Rotator(0, 90, 0), "MyCustomAssets::SM_WoodenChair")
 ```
+
+> [!NOTE]
+> The built-in asset pack namespace is lowercase `nanos-world::` (per official docs, e.g. `StaticMesh(..., "nanos-world::SM_Cube")`) — the previous `NanosWorld::` casing in this guide was corrected on 2026-08-15. [inferred for exact casing — the pack is not installed on the audit server, so no live spawn probe was possible]
 
 ---
 
@@ -168,8 +174,8 @@ When interacting with this codebase or generating Lua scripts:
    - Separate server logic (e.g., DB connections, player state files) from client logic. Client logic should only govern inputs, UI presentation, visuals (particles, sounds), and local camera angles.
 
 3. **Debugging Reference**:
-   - Refer to `[running_and_debugging.md](running_and_debugging.md)` to find stdout log file paths (`.logs/NanosWorldCore.log`) and startup configurations.
-   - To find the current Nanos World version, start the server and read the `Server Version:` line in the startup log (see `[verified_engine_behaviors.md](verified_engine_behaviors.md)`).
+   - Refer to `[running_and_debugging.md](running_and_debugging.md)` to find stdout log file paths (`.logs/NanosWorldCore.log`) and startup configurations. [verified 2026-08-15 · Nanos 1.151.2]
+   - To find the current Nanos World version, start the server and read the `Server Version:` line in the startup log (see `[verified_engine_behaviors.md](verified_engine_behaviors.md)`). [verified 2026-08-15 · Nanos 1.151.2]
 
 4. **Verify Engine Assumptions Before Building**:
    > [!IMPORTANT]
