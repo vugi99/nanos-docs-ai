@@ -10,7 +10,7 @@ Reference for AI agents and developers: what the game downloads to clients, what
 
 1. **Clients only receive** a package's `Package.toml`, its `Map.toml` (map packages only), the `.lua` files under its `Client/` and `Shared/` folders (including subfolders), and its **WebUI resources** (`.html`, `.css`, `.js` and some image formats, typically under `Client/Ui/`). **Nothing else** from a package reaches the client — no `Server/` files, no root-level files (e.g. `Collider.toml`, README, `.json` configs), no other extensions.
 2. **Lua files are encrypted.** They cannot be read, listed, or written with `File` methods on the client (`.lua` is also outside the `File` extension whitelist — see §3).
-3. **`Package.GetFiles` enumerates only the CURRENT package's files** (it resolves against the calling package, not any target environment). On the **server**, use `File.GetFiles("Packages/<pkg>/...", ".lua", -1)` to enumerate ANY package's Lua files; on the **client**, cross-package enumeration is impossible — the client must receive file lists from the server (§4).
+3. **`Package.GetFiles` enumerates only the CURRENT package's files** (it resolves against the calling package, not any target environment). On the **server**, use `File.GetFiles("Packages/<pkg>/...", ".lua", -1)` to enumerate ANY package's Lua files; on the **client**, cross-package enumeration works via `File.GetFiles("../<pkg>/<dir>", ".lua", -1)` (file NAMES only — reading is blocked) and each path can then be loaded with `Package.LoadFile` — no server-sent file list required (§4). [verified 2026-08-15 · Nanos 1.151.2]
 4. **To load another package's Lua file, use `Package.LoadFile` / `Package.Require`** with the `<package-name>/...` searcher (relative to `Packages/`).
 5. **`File` access is sandboxed and whitelisted** (§3). The extension whitelist applies identically to reads and writes.
 6. **`--enable_unsafe_libs` (server-side flag)** unlocks `io.*` and unsafe `os.*` functions — use **only** when the user explicitly asks or when it is impossible otherwise; inform the user and exhaust all better solutions first (§5).
@@ -111,7 +111,7 @@ f:Close()
 | Need | Server | Client |
 |------|--------|--------|
 | Enumerate the **current** package's `.lua` files | `Package.GetFiles(dir, ".lua")` (recursive) | `Package.GetFiles(dir, ".lua")` (recursive) |
-| Enumerate **another** package's `.lua` files | `File.GetFiles("Packages/<pkg>/<dir>", ".lua", -1)` (full disk access) | ❌ impossible (see below) |
+| Enumerate **another** package's `.lua` files | `File.GetFiles("Packages/<pkg>/<dir>", ".lua", -1)` (full disk access) | `File.GetFiles("../<pkg>/<dir>", ".lua", -1)` (file names only; combine with `Package.LoadFile` to load them — §4.2) |
 | Load a `.lua` file of **any** downloaded package | `Package.LoadFile("<pkg>/<path>.lua")` | `Package.LoadFile("<pkg>/<path>.lua")` |
 
 - Lua files are **encrypted**; they are not plain text on disk (client cache files verified to be encrypted binaries) and cannot be read through `File` methods on the client. [verified 2026-08-15 · Nanos 1.151.2]
@@ -129,8 +129,8 @@ Each package has its own Lua environment, but calling `Package.GetFiles` through
 
 Consequences:
 
-- On the **client**, only the **current** package's files can be enumerated (`Package.GetFiles`). There is no engine API to list another package's downloaded files on the client.
-- To run tests or scripts from another package's files on the client, the **server must send the explicit file list** (e.g. via a remote event); the client loads each path with `Package.LoadFile` (loading works for any downloaded package — see §4.3).
+- On the **client**, `Package.GetFiles` only enumerates the **current** package's files, but cross-package **file-name enumeration works via `File.GetFiles("../<pkg>/<dir>", ".lua", -1)`** (returns names like `clogs-bridge/Shared/Collider.lua`; opening those files is still blocked by the whitelist/encryption). [verified 2026-08-15 · Nanos 1.151.2]
+- To run tests or scripts from another package's files on the client, combine the two: enumerate with `File.GetFiles`, then load each path with `Package.LoadFile("<pkg>/<path>.lua")` (loading works for any downloaded package — see §4.3), optionally passing the target package's environment to the returned function. **No server-sent file list is required.** [verified 2026-08-15 · Nanos 1.151.2 — full enumerate → load → run round trip executed client-side from `agent-tools` against `clogs-bridge`]
 - On the **server**, `File.GetFiles` enumerates any package (full disk access), so server-side resolution of another package's files works.
 
 ### 4.3 Loading a package's Lua file (server or client)
@@ -188,7 +188,7 @@ all io.* functions (io.open, io.read, io.write, io.popen, ...)
 | Read a shipped package file (client) | `File` class | Whitelisted extension; read-only; `../<pkg>/Client|Shared/...` |
 | Serve a UI to the client | WebUI (`Client/Ui/`) | `.html`/`.css`/`.js` downloaded but NOT `File`-readable; images readable if whitelisted |
 | Enumerate a package's Lua files (server) | `File.GetFiles("Packages/<pkg>/<dir>", ".lua", -1)` (guard with `File.Exists`) | Any package; paths are server-root-relative — strip the search prefix |
-| Enumerate the current package's Lua files (client) | `Package.GetFiles(dir, ".lua")` | Current package only; cross-package enumeration impossible on the client — use a server-sent file list |
+| Enumerate the current package's Lua files (client) | `Package.GetFiles(dir, ".lua")` | Current package only; for OTHER packages use `File.GetFiles("../<pkg>/<dir>", ".lua", -1)` (names only) + `Package.LoadFile` — no server-sent list needed |
 | Load a package's Lua file (either side) | `Package.LoadFile("<pkg>/<path>.lua")` inside `pcall` (raises when missing) | File must be downloaded on the client (`Client/`/`Shared/`) |
 | Access non-whitelisted extensions / raw filesystem (server) | `--enable_unsafe_libs` (`io.*`) | §5 policy; server only; user informed |
 

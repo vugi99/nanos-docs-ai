@@ -47,7 +47,7 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 - `pkg_env.Package.GetFiles(...)` called from package A returns package **A**'s files, regardless of which environment table is used to reach the `Package` class — the engine resolves the package of the chunk that called `GetFiles`.
 - Server-side: enumerate **any** package with `File.GetFiles("Packages/<pkg>/<dir>", ".lua", -1)`.
-- Client-side: cross-package enumeration is impossible (the client must receive an explicit file list from the server).
+- Client-side: **cross-package enumeration IS possible via `File.GetFiles`** (path-based, returns file names only — reading is blocked). Combined with `Package.LoadFile("<pkg>/<path>.lua")` (works for any downloaded package) and the optional custom-env parameter on the returned function, a client package can enumerate, load and run another package's Lua files **without the server sending a file list**. [verified 2026-08-15 · Nanos 1.151.2 — from the `agent-tools` client context: `File.GetFiles("../clogs-bridge/Shared", ".lua", -1)` → 4 files; `Package.LoadFile("clogs-bridge/Shared/Config.lua")` loaded and ran, with and without the target package's env table] The older guidance ("the client must receive an explicit file list from the server") is **outdated**. `Package.GetFiles` itself still resolves the calling package only.
 
 ---
 
