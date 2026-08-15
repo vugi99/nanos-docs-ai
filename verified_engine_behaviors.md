@@ -249,6 +249,22 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 ---
 
+## 9. Entity iteration
+
+### `GetPairs()` returns a live iterator table for `pairs()` (not a copy)
+[verified 2026-08-15 · Nanos 1.151.3]
+
+- `Player.GetPairs()` (and other `GetPairs()` results) must be consumed with `pairs()` — `ipairs()` iterates nothing because the proxy table has no array part; `#t` reports the count via the `__len` metamethod.
+- `#` on a `GetPairs()` result **with holes** reports the true count (live spike: spawned 3 `StaticMesh`es, destroyed the middle one → `#StaticMesh.GetPairs() == 2`; `pairs()` iteration also yielded 2).
+- `GetAll()` returns a real copied table — required when the table must outlive the iteration or when destroying entities inside the loop (official `BaseEntity.GetPairs` note: "Destroying Entities from inside a GetPairs() loop will cause the iterable to change size … use GetAll()"). Live spike confirmed: destroying entities inside a `GetPairs()` loop **skips** entities (2 of 3 destroyed in a single loop pass), while the same loop over `GetAll()` destroys all.
+
+### `DefaultAssetPack` is loaded by default (even with `[game].assets = []`)
+[verified 2026-08-15 · Nanos 1.151.3]
+
+- `StaticMesh(..., "nanos-world::SM_Cube")` spawns successfully with `[game].assets = []` in `Config.toml` — the built-in `DefaultAssetPack` (`nanos-world::` namespace) is always loaded.
+
+---
+
 ## Re-verification procedure
 
 To re-verify any fact against the current engine:
