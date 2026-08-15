@@ -133,6 +133,18 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 - A connected client keeps a cached/stale copy of a package's Lua files. Editing `.lua` files on disk does **not** push changes to clients. Run `package reload all` (server console) to re-download and reload the changed packages on the client.
 
+### `package reload all` syncs added/modified files but never deletes removed files
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- `package reload all` re-downloads files that were **added or modified**, but a file **deleted (or renamed) on the server stays on the client**. A renamed fixture therefore keeps running its old content client-side with no error and no warning.
+- The client keeps **two cache roots** for a package: `Saved/Packages/<pkg>` and `Saved/Packages/_1/<pkg>` (they can look like duplicate package copies; only one is the active download target).
+- To force the client to drop deleted files, clear the client cache (`nanos-middleware`: `runner.py client cache-clear --package <pkg>`); there is no server-side command that removes a specific file from a connected client's cache.
+
+### Client Lua load errors appear only in the client log
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- When a client-side package file fails to load (syntax error, missing file), the failure is logged **only in the client log** — the server console stays silent, the client keeps a stale copy of the package, the client-phase handler never runs, and a collider client-test run just times out with zero client logs. Server-side reload diagnostics do not surface client-side load errors.
+
 ---
 
 ## 5. Concurrency
@@ -210,6 +222,30 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 [verified 2026-08-15 · Nanos 1.151.2]
 
 - Without the flag, `io.open`, `os.getenv`, `os.rename` raise: `Called a disabled unsafe function. To be able to run it (only on server side), start the server with '--enable_unsafe_libs' (at your own risk).` With the flag they work (verified: `io.open` write, `os.getenv`, `os.rename`).
+
+### `Server.GetCustomSettings()` is read at server start only
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- `Server.GetCustomSettings()` reflects the `[custom_settings]` table from `Config.toml` as it was at **server start**. Editing `Config.toml` after the server is running (and running `package reload all`) does **not** change the values returned — restart the server to pick up new custom settings. (This is why collider/clogs-bridge read it once at package load.)
+
+---
+
+## 8. Timers & timing
+
+### Same-tick timer ordering is unspecified (not FIFO, not expiry-sorted)
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- When two `Timer.SetTimeout` timers expire in the **same tick**, the engine fires them in an order that is **not** documented: not FIFO by registration and not sorted by expiry. In practice a 50 ms timer fired **before** a 40 ms timer when both elapsed in the same tick. Never write a deterministic test that assumes a shorter-delay timer fires first when both can expire in the same tick — separate them by a full tick (e.g. 1 ms vs 1000 ms).
+
+### Timer delays quantize to the engine tick
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- Timer delays are effectively quantized to the server tick interval (default 30 Hz ≈ 33 ms). A very short delay (e.g. 1 ms) and a same-tick delay are not reliably ordered; use a full tick's difference to guarantee ordering.
+
+### `os.clock()` is CPU time, not wall-clock time
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- `os.clock()` returns **CPU time**, not monotonic wall-clock time. For deadline/timeout math (e.g. collider's client aggregation deadline), `os.clock()` values are only valid for relative deltas within a single process; do not compare them against `Server.GetTime()` / `os.time()` wall-clock values across the network boundary.
 
 ---
 
