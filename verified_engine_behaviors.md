@@ -49,6 +49,13 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 - Server-side: enumerate **any** package with `File.GetFiles("Packages/<pkg>/<dir>", ".lua", -1)`.
 - Client-side: **cross-package enumeration IS possible via `File.GetFiles`** (path-based, returns file names only — reading is blocked). Combined with `Package.LoadFile("<pkg>/<path>.lua")` (works for any downloaded package) and the optional custom-env parameter on the returned function, a client package can enumerate, load and run another package's Lua files **without the server sending a file list**. [verified 2026-08-15 · Nanos 1.151.2 — from the `agent-tools` client context: `File.GetFiles("../clogs-bridge/Shared", ".lua", -1)` → 4 files; `Package.LoadFile("clogs-bridge/Shared/Config.lua")` loaded and ran, with and without the target package's env table] The older guidance ("the client must receive an explicit file list from the server") is **outdated**. `Package.GetFiles` itself still resolves the calling package only.
 
+### `Package.Require`/`Package.LoadFile` resolve relative paths against the LOADER package, not the file's own package
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- A package-relative path (`Package.Require("TestHelpers.lua")` or `Package.LoadFile("Client/Tests/X.lua")`) resolves against the package that is **currently executing** (the "current-file-path" searcher is relative to the loader), not the package the file physically belongs to.
+- Consequence for sandbox execution (e.g. collider running another package's test file): when collider loads `clogs-bridge/Client/Tests/X.lua` and runs it in its sandbox, a relative `Package.Require("TestHelpers.lua")` inside X.lua resolves against **collider** (the loader), not clogs-bridge, and fails. Use the fully-qualified `Package.Require("clogs-bridge/Client/Tests/TestHelpers.lua")`.
+- Verified on the client: `Package.LoadFile("clogs-bridge/Client/Tests/TestHelpers.lua")` succeeds, while `Package.LoadFile("Client/Tests/TestHelpers.lua")` raises `File 'Client/Tests/TestHelpers.lua' not found!` and lists search paths under the **executing** package's directories (not clogs-bridge's) — e.g. `Saved/Packages///Client/Tests/TestHelpers.lua`, `/Client/Client/...`, `/Shared/Client/...`.
+
 ---
 
 ## 2. The `File` class
@@ -63,6 +70,12 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 - `.lua` is **not** whitelisted — the `File` class cannot read or write Lua files on either side.
 - The `File` constructor raises on a non-whitelisted extension.
 - `File.GetFiles`, `File.Exists`, and `File.CreateDirectory` are **not** blocked by the whitelist.
+
+### `File(path, ...)` constructor raises when the parent directory does not exist
+[verified 2026-08-15 · Nanos 1.151.2]
+
+- The `File` constructor **raises** (it does not return a bad handle) when the parent directory of `path` does not exist — even for a whitelisted extension and an append/write mode. `pcall(File, "nonexistent_dir/x.log", false)` returns `false` with `Could not create/read file '...'`.
+- The `file:IsGood()` tolerance pattern is therefore defeated: the constructor raises before `IsGood` can be checked. Guard opens of possibly-missing paths with `pcall` (see `clogs-bridge` `Server/Storage.lua` `OpenAppend`). This is the real production bug behind the intermittent `StorageTests` failure when a connected client's live `SubmitLog` interleaves with a test that removed the session folder.
 
 ### `File.GetFiles` raises when the directory does not exist
 [verified 2026-08-15 · Nanos 1.151.2]
