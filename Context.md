@@ -24,6 +24,30 @@ Clients execute inside the full Unreal Engine 5 game client:
 - **Physical interactions**: Perform local physics predictions, capture player keystrokes/inputs, and trigger client-side scripting logic.
 - **VOIP playback**: Render spatialized voice chat (3D VOIP).
 
+### Local Player Lifecycle (first join vs. package reload)
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- On a client's **first join**, `Client.GetLocalPlayer()` is `nil` while `Client/Index.lua` loads. It only becomes valid after `Client.Subscribe("SpawnLocalPlayer", ...)` fires.
+- On **package reload** (`package reload all`), the local player is already spawned, so `Client.GetLocalPlayer()` is valid at script load time.
+
+```lua title="my-package/Client/Index.lua" showLineNumbers
+-- Safe on both first join and package reload:
+local function on_player_ready(player)
+    -- Only now is Client.GetLocalPlayer() guaranteed valid on a first join.
+end
+
+if Client.GetLocalPlayer() then
+    on_player_ready(Client.GetLocalPlayer())  -- package reload: already valid
+else
+    Client.Subscribe("SpawnLocalPlayer", on_player_ready)  -- first join: wait for spawn
+end
+```
+
+### Client Packages Are Not Auto-Updated
+[verified 2026-08-14 · Nanos 1.151.2]
+
+A connected client keeps a cached copy of each package's Lua files. Editing `.lua` files on disk does **not** push changes to clients. Run `package reload all` (server console) to re-download and reload changed packages on the client.
+
 ---
 
 ## ⚡ Client-Server Boundary (Remote Events)

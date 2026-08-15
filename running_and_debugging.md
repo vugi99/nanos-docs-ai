@@ -56,6 +56,19 @@ The primary stdout log is mirrored in:
 To debug player networking connection issues, check:
 * **[connection_log_7777.txt](../../logs/connection_log_7777.txt)**
 
+### 3. Determining the current Nanos World version
+The server prints its version in the startup banner. Start the server, then search the server log for `Server Version`:
+```bash
+./NanosWorldServer.sh &
+# …or via the middleware:
+python nanos-middleware/scripts/runner.py logs --target server --grep "Server Version"
+```
+The startup line looks like:
+```
+Starting Server at Port: 7777. Server Version: 1.151.2. Unreal Version: 5.7.4. Map: 'default-blank-map'. Offline Mode.
+```
+Use the `Server Version` value (`1.151.2`) when recording engine-version provenance on verified behaviors (see `[verified_engine_behaviors.md](verified_engine_behaviors.md)`).
+
 ---
 
 ## 🛑 Terminating the Server (MANDATORY for AI Agents)

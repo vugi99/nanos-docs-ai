@@ -12,6 +12,7 @@ Below is a map of the repository's main files and directories to help you find i
 
 * **Root Reference Files**
   * `[Context.md](Context.md)`: Core architectural overview, server-client boundaries, and remote events model.
+  * `[verified_engine_behaviors.md](verified_engine_behaviors.md)`: **Empirically verified engine behaviors** (with provenance markers and the current Nanos version) — read this before planning features that rely on `Package`/`File`/`Events`/client-lifecycle behavior.
   * `[nanos_configuration_files.md](nanos_configuration_files.md)`: Guide to server (`Config.toml`), package (`Package.toml`), and asset (`Assets.toml`) configuration files.
   * `[running_and_debugging.md](running_and_debugging.md)`: Running the headless server executable, command-line overrides, and troubleshooting logs.
   * `[file_access_and_package_downloads.md](file_access_and_package_downloads.md)`: What the game downloads to clients, `File` class sandbox/whitelist, `Package.GetFiles`/`Package.LoadFile` behavior (current-package-only enumeration; `LoadFile` raises on missing files), and the `--enable_unsafe_libs` policy.
@@ -168,3 +169,8 @@ When interacting with this codebase or generating Lua scripts:
 
 3. **Debugging Reference**:
    - Refer to `[running_and_debugging.md](running_and_debugging.md)` to find stdout log file paths (`.logs/NanosWorldCore.log`) and startup configurations.
+   - To find the current Nanos World version, start the server and read the `Server Version:` line in the startup log (see `[verified_engine_behaviors.md](verified_engine_behaviors.md)`).
+
+4. **Verify Engine Assumptions Before Building**:
+   > [!IMPORTANT]
+   > Nanos World is in closed alpha and the official docs are sometimes incomplete or imprecise. Before building a plan on a `Package`, `File`, `Events`, or client-lifecycle behavior, consult `[verified_engine_behaviors.md](verified_engine_behaviors.md)`. If the behavior you need is not listed (or is marked `[inferred]`), verify it with a 30-second live probe before implementation — do not assume it from wording alone.

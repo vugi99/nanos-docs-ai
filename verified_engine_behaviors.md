@@ -1,0 +1,137 @@
+# Empirically Verified Engine Behaviors (Nanos World)
+
+A curated list of **empirically verified** Nanos World engine behaviors for AI agents and planners. These are engine facts that plans frequently get wrong (and that are hard or impossible to infer from the official API docs alone).
+
+Each fact carries a provenance marker:
+
+- `[verified <date> · Nanos <version>]` — confirmed against a live server/client on that date.
+- `[inferred]` — not yet confirmed; **verify before building on it**.
+
+> [!IMPORTANT]
+> Nanos World is in **closed alpha** and moves fast. These facts may become obsolete within months. Always re-verify a fact against the current engine version before relying on it.
+
+## Getting the current Nanos World version
+
+Start the server and read the startup line in the server log:
+
+```bash
+python nanos-middleware/scripts/runner.py server start
+python nanos-middleware/scripts/runner.py logs --target server --grep "Server Version"
+```
+
+The startup line looks like:
+
+```
+Starting Server at Port: 7777. Server Version: 1.151.2. Unreal Version: 5.7.4. Map: 'default-blank-map'. Offline Mode.
+```
+
+Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `compatibility_version` field in `Package.toml` is the `major.minor` form, e.g. `1.151`.)
+
+---
+
+## 1. Package loading
+
+### `Package.LoadFile` raises on missing files (does NOT return `nil, err`)
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- `Package.LoadFile("missing.lua")` raises a runtime error (`File '...' not found!` plus the searcher list). It does **not** return `nil, error`.
+- Use it as an existence probe only inside `pcall`.
+
+### Syntax errors are swallowed by `Package.LoadFile`
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- When a file fails to compile, the engine logs `Lua Error on loading file ...: syntax error`, but `Package.LoadFile` still returns a (stub) function. Syntax errors cannot be detected from the return value.
+
+### `Package.GetFiles` resolves the CALLING package, not the target environment
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- `pkg_env.Package.GetFiles(...)` called from package A returns package **A**'s files, regardless of which environment table is used to reach the `Package` class — the engine resolves the package of the chunk that called `GetFiles`.
+- Server-side: enumerate **any** package with `File.GetFiles("Packages/<pkg>/<dir>", ".lua", -1)`.
+- Client-side: cross-package enumeration is impossible (the client must receive an explicit file list from the server).
+
+---
+
+## 2. The `File` class
+
+### Extension whitelist (applies to reads AND writes)
+[verified 2026-08-14 · Nanos 1.151.2]
+
+```
+.txt .dat .json .toml .xml .csv .log .png .jpg .jpeg .webp .webm .mp3 .wav .ogg .mp4
+```
+
+- `.lua` is **not** whitelisted — the `File` class cannot read or write Lua files on either side.
+- The `File` constructor raises on a non-whitelisted extension.
+- `File.GetFiles`, `File.Exists`, and `File.CreateDirectory` are **not** blocked by the whitelist.
+
+### `File.GetFiles` raises when the directory does not exist
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- `File.GetFiles` raises a native filesystem error when the searched directory does not exist or the path is a file. Always guard with `File.Exists(search)` first (server side).
+
+### Path formats returned by `GetFiles`
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- `File.GetFiles` returns paths **relative to the server root** (the search path is included). Strip the search prefix before use.
+- `Package.GetFiles` returns paths **relative to the package root** (the `dir` prefix is included).
+
+---
+
+## 3. Events & remote calls
+
+### `Events.Subscribe` only listens for custom events; class events use `<Class>.Subscribe`
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- `Events.Subscribe(name, cb)` listens for a local **custom** event triggered by `Events.Call(name)`.
+- Engine events declared on a static class are subscribed via `<Class>.Subscribe(name, cb)`, e.g.:
+  - `Console.Subscribe("LogEntry", cb)`
+  - `Client.Subscribe("SpawnLocalPlayer", cb)`
+  - `Player.Subscribe("Ready", cb)` / `Player.Subscribe("Destroy", cb)`
+- Common bug: `Events.Subscribe("LogEntry", ...)` never fires — it must be `Console.Subscribe("LogEntry", ...)`.
+
+### Remote events do not self-deliver
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- A remote event sent with `Events.CallRemote` / `Events.BroadcastRemote` is **not** delivered back to the sender (no self-delivery). To also handle it locally, invoke the handler directly.
+
+---
+
+## 4. Client lifecycle
+
+### `Client.GetLocalPlayer()` is nil on first join
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- On a client's **first join**, `Client.GetLocalPlayer()` is `nil` while `Client/Index.lua` loads; it only becomes valid after `Client.Subscribe("SpawnLocalPlayer", ...)` fires.
+- On **package reload** (`package reload all`), the local player is already spawned, so `Client.GetLocalPlayer()` is valid at script load time.
+- Defer client→server remote calls until `SpawnLocalPlayer` fires (or until `Client.GetLocalPlayer()` is non-nil).
+
+### `Player.Ready` fires once — it does NOT re-fire on package reload
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- `Player.Subscribe("Ready", ...)` (server-side) fires when the client "fully joined, loaded the map and all entities and is ready to play". It is one-shot per join and does **not** fire again when packages are reloaded. Do not rely on it as a "client reloaded" signal.
+
+### Lua files are NOT auto-updated on the client
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- A connected client keeps a cached/stale copy of a package's Lua files. Editing `.lua` files on disk does **not** push changes to clients. Run `package reload all` (server console) to re-download and reload the changed packages on the client.
+
+---
+
+## 5. Concurrency
+
+### Coroutines can yield through `pcall` / `xpcall`
+[verified 2026-08-14 · Nanos 1.151.2]
+
+- Lua coroutines may `yield` across `pcall`/`xpcall` boundaries in the Nanos runtime (validated by the collider `Async.lua` session runner, including yield-through-`xpcall`).
+
+---
+
+## Re-verification procedure
+
+To re-verify any fact against the current engine:
+
+1. `python nanos-middleware/scripts/runner.py server start`
+2. Optionally spawn a client: `python nanos-middleware/scripts/runner.py client start` (wait for `signals wait --client-connected`).
+3. Probe via server console: `python nanos-middleware/scripts/runner.py server exec "lua_run <code>"`, or client-side: `python nanos-middleware/scripts/runner.py server exec "client_lua_run <code>"`.
+4. Read the result in the server log: `python nanos-middleware/scripts/runner.py logs --target server --since "<time>"`.
+5. Update the relevant fact's `[verified ...]` marker with today's date and the `Server Version` from the startup line.
