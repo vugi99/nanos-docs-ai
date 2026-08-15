@@ -69,6 +69,11 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 - `File.GetFiles` raises a native filesystem error when the searched directory does not exist or the path is a file. Always guard with `File.Exists(search)` first (server side).
 
+### Client `File.Exists` is a reliable guard for `File.GetFiles`
+[verified 2026-08-15 · Nanos 1.151.2 — from the `collider` client context]
+
+- On the client, `File.Exists("../<pkg>/<dir>")` returns `true` for a downloaded package directory and `false` for a missing package/directory **without raising** (verified with `../clogs-bridge/Shared` → `true` and `../nonexistent_pkg/Shared` → `false`). Use it to guard client-side `File.GetFiles("../<pkg>/<dir>", ...)` calls — no `pcall` fallback needed.
+
 ### Path formats returned by `GetFiles`
 [verified 2026-08-15 · Nanos 1.151.2]
 
@@ -171,6 +176,7 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 [verified 2026-08-15 · Nanos 1.151.2]
 
 - On the client, `File.GetFiles("../<pkg>/<dir>", ...)` enumerates downloaded package files — **including `.lua` file names** (e.g. `audit-probe/Shared/Index.lua`). Reading those files is still impossible (encryption + extension whitelist). This corrects the older claim that client `File.GetFiles` only sees `.transient/`.
+- Returned names include the package prefix and search path, e.g. `File.GetFiles("../clogs-bridge/Shared", ".lua", -1)` → `clogs-bridge/Shared/Config.lua`, `clogs-bridge/Shared/Collider.lua`, `clogs-bridge/Shared/Index.lua`, `clogs-bridge/Shared/LogType.lua`. Strip the `"<pkg>/"` prefix to get package-relative paths. [verified 2026-08-15 · Nanos 1.151.2 — from the `collider` client context]
 
 ### Client Lua files are stored encrypted on disk
 [verified 2026-08-15 · Nanos 1.151.2]
