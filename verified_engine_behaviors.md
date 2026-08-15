@@ -133,12 +133,12 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 - A connected client keeps a cached/stale copy of a package's Lua files. Editing `.lua` files on disk does **not** push changes to clients. Run `package reload all` (server console) to re-download and reload the changed packages on the client.
 
-### `package reload all` syncs added/modified files but never deletes removed files
+### `package reload all` syncs deletions to connected clients (re-scan + file-list push)
 [verified 2026-08-15 · Nanos 1.151.2]
 
-- `package reload all` re-downloads files that were **added or modified**, but a file **deleted (or renamed) on the server stays on the client**. A renamed fixture therefore keeps running its old content client-side with no error and no warning.
+- `package reload all` re-downloads files that were **added or modified**, and a file **deleted (or renamed) on the server is dropped from connected clients** — the reload makes the server re-scan its `Packages/` folders and pushes the updated file list, so clients remove stale copies. Verified live 2026-08-15 (collider session): a deleted `Trivial.lua` fixture kept running on the connected client (suite totals stayed inflated) until `package reload all` was run AFTER the deletion; the reload removed the file from the client's cache and the suite totals returned to baseline. Note: the reload must run after the deletion — deleting a file without a subsequent reload leaves the server's served file list (and every client) stale.
 - The client keeps **two cache roots** for a package: `Saved/Packages/<pkg>` and `Saved/Packages/_1/<pkg>` (they can look like duplicate package copies; only one is the active download target).
-- To force the client to drop deleted files, clear the client cache (`nanos-middleware`: `runner.py client cache-clear --package <pkg>`); there is no server-side command that removes a specific file from a connected client's cache.
+- A client that was **offline at reload time** keeps its stale copy: deletions do not reach it until the next `package reload all` after it reconnects, or until its cache is cleared (`nanos-middleware`: `runner.py client cache-clear --package <pkg>`) to force a clean re-download on the next join.
 
 ### Client Lua load errors appear only in the client log
 [verified 2026-08-15 · Nanos 1.151.2]

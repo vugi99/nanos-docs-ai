@@ -41,7 +41,7 @@ When a client connects, the game downloads the following for **each loaded packa
 > **Engine note** (official docs, `core-concepts/packages/packages-guide.mdx`): "Only **Client** and **Shared** folders will be sent and loaded by the clients when they connect." Within those folders, the engine downloads the Lua scripts and the WebUI resources; everything else is not available on the client.
 
 > [!IMPORTANT]
-> **Clients cache downloaded packages and are not auto-updated.** After a client has connected, editing a package's `.lua` files on the server disk does **not** push changes to that client. Run `package reload all` (server console) to re-download and reload the changed packages on the client. [verified 2026-08-15 · Nanos 1.151.2]
+> **Clients cache downloaded packages and are not auto-updated.** After a client has connected, editing a package's `.lua` files on the server disk does **not** push changes to that client. Run `package reload all` (server console) to re-download and reload the changed packages on the client — and run it again AFTER deleting/renaming package files, so the server re-scans its `Packages/` folders and connected clients drop the stale copies (verified live 2026-08-15: a deleted fixture kept running on a connected client until a reload after the deletion). [verified 2026-08-15 · Nanos 1.151.2]
 
 ### Consequences for script design
 
