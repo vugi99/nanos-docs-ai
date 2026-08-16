@@ -31,6 +31,16 @@ Below is a map of the repository's main files and directories to help you find i
 * **`[official/docs/](official/docs/)`**: Docusaurus website source code.
   * `[official/docs/docs/](official/docs/docs/)`: The markdown documentation files compiled into the official website.
 
+* **`[official/native-lua-library/](official/native-lua-library/)`**: The community's official Lua utilities library for nanos world (`nanos-world-lua-lib`).
+  * `[official/native-lua-library/Classes/](official/native-lua-library/Classes/)`: Pure-Lua reimplementations/extensions of the engine math structs (`Vector`, `Vector2D`, `Rotator`, `Quat`, `Color`, `Matrix`) — usable without engine userdata.
+  * `[official/native-lua-library/NanosMath.lua](official/native-lua-library/NanosMath.lua)`: `NanosMath` helpers (`Round`, `Clamp`, `ClampAxis`, `NormalizeAxis`, ...).
+  * `[official/native-lua-library/NanosTable.lua](official/native-lua-library/NanosTable.lua)`: `NanosTable` helpers (`ShallowCopy`, `Dump`, ...).
+  * `[official/native-lua-library/NanosUtils.lua](official/native-lua-library/NanosUtils.lua)`: `NanosUtils` helpers (`IsEntityValid`, `Benchmark`, ...).
+  * `[official/native-lua-library/string.lua](official/native-lua-library/string.lua)`: Extended `string` methods (`StartsWith`, `EndsWith`, `Trim`, `FormatArgs`, `ToTable`, ...).
+  * `[official/native-lua-library/Shared.lua](official/native-lua-library/Shared.lua)`: Overrides `print` to call `Console.Log` and seeds `math.randomseed(os.time())`.
+  * `[official/native-lua-library/Server.lua](official/native-lua-library/Server.lua)`: Registers `Package.Require` into `package.searchers`.
+  * `[official/native-lua-library/Client.lua](official/native-lua-library/Client.lua)`: Aliases `require = Package.Require`.
+
 ---
 
 ## 🔍 How to Query & Access the Nanos World API

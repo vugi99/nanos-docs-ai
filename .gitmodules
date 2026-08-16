@@ -7,3 +7,6 @@
 [submodule "official/docs"]
 	path = official/docs
 	url = https://github.com/nanos-world/docs.git
+[submodule "official/native-lua-library"]
+	path = official/native-lua-library
+	url = https://github.com/nanos-world/native-lua-library.git
