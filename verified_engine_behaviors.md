@@ -265,6 +265,26 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 ---
 
+## 10. WebUI and host observation
+
+### Light clients retain CEF execution, DevTools, and audio capability
+[verified 2026-09-29 · Nanos 1.157.0]
+
+- Tested with server 1.157.0 and Windows client 1.157.1 (CEF 151), using nanos-middleware's `--light` launch (`-nullrhi -log`). WebUI loaded, `IsReady()` returned true, the Lua/JavaScript event bridge worked, and an 80×80 canvas encoded a PNG. No Unreal game render window was available; the client exposed a console window.
+- Auto-resized WebUIs settled at 1×1 or 2×2 in these light runs. Creating a WebUI with `auto_resize=false`, width 960, and height 640 produced a settled JavaScript viewport of 960×640 and matching `WebUI:GetSize()`. `Ready` initially reported a different viewport, so it does not prove final layout dimensions.
+- `OpenDevTools()` opened a native Chromium inspector in light and full modes. Windows `PrintWindow` capture produced readable inspector PNGs; full-mode capture also produced a correct game/UI screenshot. Native mouse/keyboard input executed a diagnostic expression in the full client's DevTools Console, returning its result through the WebUI event bridge.
+- A 440 Hz Web Audio oscillator played through `WebUI:SpawnSound` was captured by Windows WASAPI output loopback in both modes. The full recording had a clean 440 Hz signal; a light recording contained matching tone segments but lost focus during capture. `-nullrhi` alone does not make the browser or audio unavailable.
+- With `Client.GetSettings().PlaySoundInDesktop=false`, initial unfocused captures were effectively silent despite the browser reporting `AudioContext.state="running"`. Focusing the client made its output capturable. Validate focus, mute state, and the actual recording rather than browser state alone.
+- Probe and evidence: `Packages/spike-agent-observation/` in the devserver workspace, especially `.agents/NAT/research-report.md` and `Host/audio-analysis.json`.
+
+### Tested launch flags did not expose a CEF CDP listener
+[verified 2026-09-29 · Nanos 1.157.0]
+
+- Server 1.157.0 / Windows client 1.157.1: light launch with `--remote-debugging-port=9222` and full launch with `--remote-debugging-port=9223 -cefdebug=9224` reached the shipping process command line but did not expose the requested host-local HTTP endpoints. `http://127.0.0.1:<port>/json/list` refused connections; host process inspection reported no game/CEF TCP listener.
+- This verifies those launch attempts only. It does not establish that other flags, configurations, or future versions cannot expose CDP. Native `OpenDevTools()` continued to work.
+
+---
+
 ## Re-verification procedure
 
 To re-verify any fact against the current engine:
