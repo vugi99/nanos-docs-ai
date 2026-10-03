@@ -302,3 +302,14 @@ Live client/server 1.157.1, Chromium 151, Windows client from WSL: the independe
 The local `file:` observation page displayed an access-denied unique-origin warning in DevTools for its own Index.html. The initial request's initiator was not established. Local classic script execution, stylesheet rendering (red computed color), DOM access and Lua/JS events worked. Explicit JavaScript fetches of the same HTML and Index.css failed with `TypeError: Failed to fetch`; ordinary resource tags working does not establish local fetch support. JSON null must stay serialized across Lua bridge hops because JSON.parse represents it as nil. Evidence: retained `Packages/spike-agent-observation/Host/middleware-*.png` and `Packages/middleware/.agents/NAT/validation.md`.
 
 Canonical-path follow-up: a separate lowercase `Client/UI/index.html` fixture constructed with the documented `file://UI/index.html` form reproduced the same unique-file-origin warning only after native DevTools was opened (none captured before). CSS and classic JS worked; the resolved cache URL was correct. An about:blank/LoadHTML control showed no such warning, but the engine rejected ExecuteJavaScript on it as a non-local page. This disproves path capitalization as a fix in this fixture; the internal blocked request remains unidentified. Retained evidence: `Packages/spike-webui-origin/.agents/NAT/research-report.md` and Host screenshots/log.
+
+
+## Native math table representation and precision
+
+[verified 2026-10-02 · Nanos 1.157.1]
+
+- Live Vector, Rotator, Color, and Quat constructor results are Lua tables with their corresponding engine class as metatable. Raw component keys are X/Y/Z, Pitch/Yaw/Roll, R/G/B/A, and X/Y/Z/W respectively.
+- Constructor components retain doubles: a component of `1.0000000000001` remained exactly equal to that value in all four types, and a float32 pack/unpack changed it. Do not assume native constructor results are float32-safe when building a lossless codec.
+- Rebuilding the component table with that class metatable preserved tested Vector arithmetic/Size, Rotator/Quat GetForwardVector, Color ToHex, and native-compatible real-client transfers in VNetworking task 012. This verifies those operations and representations on this engine version; re-probe before relying on it after an engine update.
+
+Evidence: live server probes and `Packages/vnetworking/Server/Tests/CodecParityTests.lua` native precision/method cases; benchmark native/VNet fixture preflights and real-client suite on 2026-10-02.
