@@ -1,6 +1,6 @@
 # Dynamic Engine Class Discovery & Deprecated Aliases (Nanos World)
 
-[verified 2026-10-04 · Nanos 1.151.2]
+[verified 2026-10-04 · Nanos 1.157.1]
 
 This document details empirically verified mechanisms for dynamically discovering Nanos World engine classes at runtime via the Lua registry, safely inspecting class tables without triggering metamethods, and detecting deprecated class aliases without provoking runtime warnings.
 

@@ -317,7 +317,7 @@ Evidence: live server probes and `Packages/vnetworking/Server/Tests/CodecParityT
 
 ## Dynamic class discovery & deprecated class aliases
 
-[verified 2026-10-04 · Nanos 1.151.2]
+[verified 2026-10-04 · Nanos 1.157.1]
 
 Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_discovery_and_deprecations.md).
 
