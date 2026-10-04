@@ -313,3 +313,16 @@ Canonical-path follow-up: a separate lowercase `Client/UI/index.html` fixture co
 - Rebuilding the component table with that class metatable preserved tested Vector arithmetic/Size, Rotator/Quat GetForwardVector, Color ToHex, and native-compatible real-client transfers in VNetworking task 012. This verifies those operations and representations on this engine version; re-probe before relying on it after an engine update.
 
 Evidence: live server probes and `Packages/vnetworking/Server/Tests/CodecParityTests.lua` native precision/method cases; benchmark native/VNet fixture preflights and real-client suite on 2026-10-02.
+
+
+## Dynamic class discovery & deprecated class aliases
+
+[verified 2026-10-04 · Nanos 1.151.2]
+
+Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_discovery_and_deprecations.md).
+
+- **Registry tables**: `debug.getregistry().classes` exposes active native engine classes (with internal `_S` singleton / `_I` instantiable suffixes; strip `_[SI]$` to map to canonical `_G` names); `debug.getregistry().inherited_classes` exposes runtime inherited classes created via `Class.Inherit()`.
+- **Deprecated class aliases**: Deprecated classes (`Vehicle`, `TextRenderAlignCamera`, `TextRenderBevelType`, `WebUIVisibility`) are empty tables in `_G` that do NOT appear in `debug.getregistry().classes`. Their metatable has an `__index` function from `"Lua Global Shared Library"` which triggers `Warning: '[ClassName]' is deprecated and should not be used anymore.` whenever any field is accessed.
+- **Safe raw access**: Checking table properties on unverified tables must use `rawget(tbl, key)` (e.g. `rawget(tbl, "_is_nanos_mock")`) to avoid triggering `__index`.
+- **Safe class dumping**: Raw iteration via `next(tbl, key)` allows reading keys on native classes without triggering metamethods (`__index` or `__pairs`).
+

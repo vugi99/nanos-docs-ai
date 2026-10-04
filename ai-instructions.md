@@ -16,6 +16,7 @@ Below is a map of the repository's main files and directories to help you find i
   * `[nanos_configuration_files.md](nanos_configuration_files.md)`: Guide to server (`Config.toml`), package (`Package.toml`), and asset (`Assets.toml`) configuration files.
   * `[running_and_debugging.md](running_and_debugging.md)`: Running the headless server executable, command-line overrides, and troubleshooting logs.
   * `[file_access_and_package_downloads.md](file_access_and_package_downloads.md)`: What the game downloads to clients, `File` class sandbox/whitelist, `Package.GetFiles`/`Package.LoadFile` behavior (current-package-only enumeration; `LoadFile` raises on missing files), and the `--enable_unsafe_libs` policy.
+  * `[engine_class_discovery_and_deprecations.md](engine_class_discovery_and_deprecations.md)`: Dynamic class discovery via the Lua debug registry (`debug.getregistry().classes`, `inherited_classes`), naming suffixes (`_S`/`_I`), raw inspection without metamethod triggers, and safe detection of deprecated class aliases (`Vehicle`, etc.).
 
 * **`[architecture/](architecture/)`**: Deeper structural details.
   * `[architecture/client_server_communication.md](architecture/client_server_communication.md)`: High-level spec detailing the network boundary, remote events, and WebUI CEF bridge.
