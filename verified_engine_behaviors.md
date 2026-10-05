@@ -285,6 +285,15 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 ---
 
+## Native entity identity representations
+
+[verified 2026-10-05 · Nanos 1.157.1 · Server and Client]
+
+- Native engine instances are `userdata` whose `getmetatable(value)` is the engine class table (for example `StaticMesh Class` / `Player Class`). `rawget(value, "__entity")` raises on them and `value.__entity` is `nil`. `Class.Inherit()` instances are **tables** whose metatable is the inherited class table and whose `__entity` raw field is the backing `userdata`.
+- `Server.GetEntityByID(id)` / `Client.GetEntityByID(id)` return the **same wrapper object** the script holds, for both native `userdata` and inherited-class tables (`rawequal` is true). This makes canonical lookup plus `rawequal` a positive identity test that rejects tables, proxies and copies of a real `__entity` backing field.
+- `value:IsA(...)` is not available on these wrappers (indexing raises); `IsValid`, `GetID` and `GetClass` are. Destroyed instances report `IsValid() == false`, raise on `GetID`, and an old ID lookup may still return an entity, so validity must be checked before identity.
+- Live evidence: `Packages/vnetworking/Shared/Tests/Probes/ResolverIdentityProbe.lua` on both realms (server `StaticMesh` and `Prop.Inherit` instance, client `Player`), retained in that package's `.agents/NAT/evidence/plans/013-native-*.log`.
+
 ## Re-verification procedure
 
 To re-verify any fact against the current engine:
