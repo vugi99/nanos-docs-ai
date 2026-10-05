@@ -326,3 +326,13 @@ Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_di
 - **Safe raw access**: Checking table properties on unverified tables must use `rawget(tbl, key)` (e.g. `rawget(tbl, "_is_nanos_mock")`) to avoid triggering `__index`.
 - **Safe class dumping**: Raw iteration via `next(tbl, key)` allows reading keys on native classes without triggering metamethods (`__index` or `__pairs`).
 
+## Consumer unload boundaries and native instance lookup
+
+[verified 2026-10-05 · Nanos 1.157.1 · Server and Client]
+
+- `debug.getregistry().environments` exposes package environments with bound `Package` APIs and `Package_I` instances. Calling a consumer environment’s `Package.Subscribe("Unload", handler)` from events observes that actual consumer’s independent reload while events stays loaded. `Package_I:GetName()` identifies the package without a legacy compatibility wrapper. Remove owned hooks when events unloads; callbacks must become inert after events teardown.
+- Native Trigger instances are userdata; their visible metatable is opaque. Trigger’s raw `__custom_function` table accepts owned Lua overrides of instance `Subscribe`, `Unsubscribe` and `CallEvent`. Restoring the prior raw fields restores native lookup. Do not infer a general writable userdata metatable or class-independent layout from this result.
+- Original Trigger `ValueChange` controls (`SetValue`) notified static then instance listeners on both sides. VEvents’ instance-first ordering is an intentional difference, not native parity. Original Trigger `Spawn` listeners registered before experimental replacement continued receiving notifications during replacement and after restoration; there is no migration into VEvents ownership.
+- Original static `Destroy` subscription receives real destruction notifications and can release VEvents proxy instance hosts. Synthetic `CallEvent("Destroy")` does not destroy an entity. Existing and future Trigger inherited classes exposed by `__inherited_classes`/`ClassRegister` acquired the current parent lease set in live two-owner tests.
+
+Evidence: events `Shared/Tests/Integration/NativeAdapters/LiveNativeReplacementTests.lua`, `Shared/Tests/Probes/Review017LifecycleProbe.lua`, and review 017 resolution (2026-10-05). Numeric damage aggregation and broader native event/side/version conformance remain unverified; these measurements do not enable production native replacement.
