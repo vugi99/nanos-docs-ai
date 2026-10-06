@@ -56,6 +56,15 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 - Consequence for sandbox execution (e.g. collider running another package's test file): when collider loads `clogs-bridge/Client/Tests/X.lua` and runs it in its sandbox, a relative `Package.Require("TestHelpers.lua")` inside X.lua resolves against **collider** (the loader), not clogs-bridge, and fails. Use the fully-qualified `Package.Require("clogs-bridge/Client/Tests/TestHelpers.lua")`.
 - Verified on the client: `Package.LoadFile("clogs-bridge/Client/Tests/TestHelpers.lua")` succeeds, while `Package.LoadFile("Client/Tests/TestHelpers.lua")` raises `File 'Client/Tests/TestHelpers.lua' not found!` and lists search paths under the **executing** package's directories (not clogs-bridge's) — e.g. `Saved/Packages///Client/Tests/TestHelpers.lua`, `/Client/Client/...`, `/Shared/Client/...`.
 
+### `Package.Subscribe("Unload")` and `package reload` Lifecycle Pattern
+[verified 2026-10-06 · Nanos 1.157.1]
+
+- When a package is reloaded via console command (`package reload <pkg>`) or API (`Server.ReloadPackage(<pkg>)`), the engine executes the target package's `Package.Subscribe("Unload")` callbacks, terminates its Lua environment, and reinstantiates it.
+- **Cross-package lifecycle observation**: If a shared service or event library (e.g. `events`) monitors consumer package lifetimes:
+  - An explicit unregistration call (such as a consumer calling `ReleaseOwner` during manual teardown) must **not** prematurely unregister generation observer hooks (`Package.Subscribe("Unload")`) or erase consumer tracking records for that package.
+  - If observer hooks are removed upon explicit release, subsequent real reloads of that consumer package will **not** trigger unload observers, leaving the library's internal generation counter stale and preventing the reloaded consumer from establishing new owned registrations.
+  - **Stale generation callbacks**: Because delayed or manual callbacks can fire after a generation transition, lifecycle handlers observing unload events must guard against stale generation parameters (`if generation and generation < current_generation then return end`). Stale callbacks must not increment current generation counters or remove active unload hooks.
+
 ---
 
 ## 2. The `File` class
