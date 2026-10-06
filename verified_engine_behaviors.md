@@ -354,3 +354,11 @@ Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_di
 - Original static `Destroy` subscription receives real destruction notifications and can release VEvents proxy instance hosts. Synthetic `CallEvent("Destroy")` does not destroy an entity. Existing and future Trigger inherited classes exposed by `__inherited_classes`/`ClassRegister` acquired the current parent lease set in live two-owner tests.
 
 Evidence: events `Shared/Tests/Integration/NativeAdapters/LiveNativeReplacementTests.lua`, `Shared/Tests/Probes/Review017LifecycleProbe.lua`, and review 017 resolution (2026-10-05). Numeric damage aggregation and broader native event/side/version conformance remain unverified; these measurements do not enable production native replacement.
+
+## Sandbox module re-instantiation splits process-global module state
+
+[verified 2026-10-06 · Nanos 1.157.1 · Server and Client]
+
+- `Package.LoadFile(path)` returns a compiled chunk, and calling `chunk(env)` executes the module body with `env` as its environment. A module loaded this way is a fully independent instance: two loads of the same path produce different tables, upvalues and module-level registries, and neither is the copy the engine cached for the package.
+- Consequence for loader/test tooling: re-loading a framework module that owns process-global state creates a second, disconnected copy of that state. Verified live with collider's `Shared/Async.lua` — a sandboxed test file that re-required it through a per-file loader received a second Async session stack, so the running session thread (owned by the original instance) was never resumed and the test session hung until the server restarted. Isolate only modules whose state is file-local; delegate framework and lifecycle modules to `Package.Require`.
+- The verified positive case is the same mechanism used deliberately: a per-file isolated load gives the next file a pristine module while the engine-cached instance keeps the previous file's mutations, which is what makes `collider ptest --isolate` able to isolate module state between test files.
