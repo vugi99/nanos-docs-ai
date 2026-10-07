@@ -301,8 +301,9 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 - Native engine instances are `userdata` whose `getmetatable(value)` is the engine class table (for example `StaticMesh Class` / `Player Class`). `rawget(value, "__entity")` raises on them and `value.__entity` is `nil`. `Class.Inherit()` instances are **tables** whose metatable is the inherited class table and whose `__entity` raw field is the backing `userdata`.
 - `Server.GetEntityByID(id)` / `Client.GetEntityByID(id)` return the **same wrapper object** the script holds, for both native `userdata` and inherited-class tables (`rawequal` is true). This makes canonical lookup plus `rawequal` a positive identity test that rejects tables, proxies and copies of a real `__entity` backing field.
-- `value:IsA(...)` is not available on these wrappers (indexing raises); `IsValid`, `GetID` and `GetClass` are. Destroyed instances report `IsValid() == false`, raise on `GetID`, and an old ID lookup may still return an entity, so validity must be checked before identity.
+- [verified 2026-10-07 · Nanos 1.157.1 · Client] Native entities expose `IsA`, and its argument must be a native class table. A prior probe passed the string `"Entity"` and raised; that result did not show the method was unavailable. `Client.GetLocalPlayer():IsA(Character)` is callable and returns `false`: native Player is an Entity, but it is not a Character. `IsValid`, `GetID` and `GetClass` are also available. Destroyed instances report `IsValid() == false`, raise on `GetID`, and an old ID lookup may still return an entity, so validity must be checked before identity.
 - Live evidence: `Packages/vnetworking/Shared/Tests/Probes/ResolverIdentityProbe.lua` on both realms (server `StaticMesh` and `Prop.Inherit` instance, client `Player`), retained in that package's `.agents/NAT/evidence/plans/013-native-*.log`.
+- Current client class check: [VClass native group client result](../Packages/vclass/.agents/NAT/evidence/plans/015-native-group-client-green.json).
 
 ## Re-verification procedure
 
