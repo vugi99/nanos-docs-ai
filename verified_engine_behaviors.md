@@ -177,6 +177,7 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 - The static functions are `Console.Log`, `Console.Warn`, `Console.Error` (plus `RegisterCommand`/`RunCommand`/`Debug`/`Subscribe`/`Unsubscribe`). `Console.log` (lowercase) does not exist — calling it raises `attempt to call a nil value`.
 - `Console.RunCommand("package reload all")` cannot invoke the native package command. On the native server, it logs `Console Command 'package reload all' not found!` and returns nil without raising (a surrounding pcall returns true). Use the operator console for that reset; pcall success is not dispatch success. Verified 2026-10-07, Nanos 1.157.1 (Unreal 5.7.4), [probe capture](../Packages/collider/.agents/NAT/evidence/reviews/tasks/005-remediation-runtime.log).
+- `Console.RegisterCommand(command, callback, ...)` returns `nil` (unlike `Events.Subscribe`, which returns the registered callback function). There is no native `Console.UnregisterCommand` method. Verified 2026-10-08, Nanos 1.157.1 (Unreal 5.7.4).
 
 ### `GetPairs()` returns a NON-indexable iterator table
 [verified 2026-08-15 · Nanos 1.151.2]
