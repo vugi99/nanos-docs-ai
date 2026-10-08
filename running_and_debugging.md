@@ -6,20 +6,27 @@ This guide documents the execution commands, command-line arguments, and log fil
 
 ## 🚀 Starting the Server
 
-### 1. Standard Startup Command
-To start the headless server in the current terminal session, run:
+### 1. Recommended: Using `nanos-middleware` (Primary for Agents & Tooling)
+Always prefer starting and managing the server through the middleware runner. It provides deterministic lifecycle tracking, IPC daemon sessions, signal detection, and automatic watchdog timeouts:
+
+```bash
+# Start server in background with automatic tracking (offline mode recommended for local development):
+python3 nanos-middleware/scripts/runner.py server start --offline
+
+# Wait deterministically until the server is fully ready (replaces arbitrary sleeps):
+python3 nanos-middleware/scripts/runner.py signals wait --server-ready --timeout 120
+```
+
+### 2. Standalone Server Execution (Without Middleware)
+For manual headless server execution directly in a terminal:
 ```bash
 ./NanosWorldServer.sh
 ```
-[verified 2026-08-15 · Nanos 1.151.2]
-
-### 2. Starting in the Background (Recommended for AI Agents)
-To start the server as an asynchronous background task so it doesn't block the terminal:
+To run as a background process:
 ```bash
 ./NanosWorldServer.sh &
 ```
 [verified 2026-08-15 · Nanos 1.151.2]
-*When executing via AI agent tools (e.g. `run_command`), configure `WaitMsBeforeAsync` to `1000` to let the server spin up and return task tracking controls to the agent.*
 
 ### 3. Performance Profiling Startup
 To run the server with Tracy Profiling enabled for CPU/Memory performance diagnostics, execute:
@@ -39,67 +46,74 @@ The server executable accepts parameters to override settings defined in `Config
 | `--map` | `./NanosWorldServer.sh --map "my-map-package"` | Overrides the default startup map package. [verified 2026-08-15 · Nanos 1.151.2 — startup line shows `Map: '<override>'`] |
 | `--game_mode` | `./NanosWorldServer.sh --game_mode "core"` | Overrides the gamemode package to load. [inferred — not probeable here (no gamemode package installed); same CLI-override mechanism as `--map`/`--port`] |
 | `--port` | `./NanosWorldServer.sh --port 7779` | Overrides default communication ports. [verified 2026-08-15 · Nanos 1.151.2 — startup line shows `Starting Server at Port: 7779`] |
-| `--custom_settings` | `./NanosWorldServer.sh --custom_settings "dev_mode=true"` | Passes custom variable settings query. [verified 2026-08-15 · Nanos 1.151.2 — value lands in `Server.GetCustomSettings()`; `"true"` parses as a boolean] |
+| `--custom_settings` | `./NanosWorldServer.sh --custom_settings "dev_mode=true"` | Passes custom variable settings query (retrieved via `Server.GetCustomSettings()`). [verified 2026-08-15 · Nanos 1.151.2 — value lands in `Server.GetCustomSettings()`; `"true"` parses as a boolean] |
+
+When using the middleware runner, pass extra CLI flags via `--extra-args` or dedicated flags:
+```bash
+python3 nanos-middleware/scripts/runner.py server start --port 7779 --custom-settings "dev_mode=true"
+```
 
 ---
 
 ## 📋 Reading Logs
 
-When debugging script errors, exceptions, or connection failures, refer to these local files:
+When debugging script errors, exceptions, or connection failures, refer to these sources:
 
-### 1. Main Server Log File
-The primary stdout log is mirrored in:
-* **[NanosWorldCore.log](../../.logs/NanosWorldCore.log)**
-* **Read instruction**: Check the last 100 lines using:
-  ```bash
-  tail -100 .logs/NanosWorldCore.log
-  ```
+### 1. Using Middleware (Recommended)
+```bash
+# Read recent server log output:
+python3 nanos-middleware/scripts/runner.py logs --target server --lines 100
+
+# Grep for specific patterns:
+python3 nanos-middleware/scripts/runner.py logs --target server --grep "Error"
+```
+
+### 2. Direct Log Files
+The server stdout is captured in:
+* **`.logs/server_stdout.log`** (when managed by middleware)
+* **`.logs/NanosWorldCore.log`** / **`NanosWorldCore.log`** (engine log)
+
+Inspect directly via:
+```bash
+tail -n 100 .logs/NanosWorldCore.log
+```
 [verified 2026-08-15 · Nanos 1.151.2 — `.logs/NanosWorldCore.log` exists]
 
-### 2. Steam & Client Connection logs
-To debug player networking connection issues, check:
-* **[connection_log_7777.txt](../../logs/connection_log_7777.txt)**
-
-> [!NOTE]
-> [inferred] — no `logs/connection_log_7777.txt` existed on the audit server (1.151.2). Connection status is visible in the server log instead (e.g. `Server successfully connected to Steam! ... IP '...:7777'` and `Player '...' has connected!`). The file may be renamed/removed in current versions — verify before relying on it.
-
-### 3. Determining the current Nanos World version
-The server prints its version in the startup banner. Start the server, then search the server log for `Server Version`:
+### 3. Determining the Current Nanos World Version
+The server prints its version in the startup banner. You can inspect it via middleware:
 ```bash
-./NanosWorldServer.sh &
-# …or via the middleware:
-python nanos-middleware/scripts/runner.py logs --target server --grep "Server Version"
+python3 nanos-middleware/scripts/runner.py logs --target server --grep "Server Version"
 ```
-The startup line looks like:
+The startup banner appears as:
 ```
 Starting Server at Port: 7777. Server Version: 1.151.2. Unreal Version: 5.7.4. Map: 'default-blank-map'. Offline Mode.
 ```
-Use the `Server Version` value (`1.151.2`) when recording engine-version provenance on verified behaviors (see `[verified_engine_behaviors.md](verified_engine_behaviors.md)`). [verified 2026-08-15 · Nanos 1.151.2 — also obtainable programmatically via `Server.GetVersion()`]
+Use the `Server Version` value (`1.151.2`) when recording engine-version provenance on verified behaviors (see [verified_engine_behaviors.md](verified_engine_behaviors.md)). It can also be queried programmatically in Lua via `Server.GetVersion()`. [verified 2026-08-15 · Nanos 1.151.2 — also obtainable programmatically via `Server.GetVersion()`]
 
 ---
 
-## 🛑 Terminating the Server (MANDATORY for AI Agents)
+## 🛑 Terminating the Server
 
-**CRITICAL: You MUST always terminate the server after checking its output or logs.** The server binds to port 7777 (default) and will block any subsequent server starts if left running. This causes test failures and port conflict errors.
+**CRITICAL: You MUST always terminate the server when testing or verification is complete.** The server binds to port 7777 (default) and will block subsequent server starts if left running, causing port conflict errors.
 
-### When to terminate:
-- Immediately after reading logs and confirming the server state
-- After any test or verification is complete
-- Before starting a new server instance
-
-### Option A: Using pkill (Recommended)
+### Option A: Using Middleware (Recommended)
+Always use the middleware runner to stop the server gracefully, ensuring IPC locks and state are cleanly updated:
 ```bash
-pkill -f NanosWorldServer
+python3 nanos-middleware/scripts/runner.py server stop
+```
+If an untracked or stale process is occupying the port:
+```bash
+python3 nanos-middleware/scripts/runner.py server stop --force
 ```
 
-### Option B: Send Ctrl-C to foreground process
-```bash
-kill -INT $(pgrep -f NanosWorldServer)
-```
+> [!CAUTION]
+> **Avoid `pkill -f NanosWorldServer` as a routine action.** Blindly killing processes bypasses graceful shutdown, leaves stale session tokens in `.logs/`, and risks terminating unrelated processes. Use `runner.py server stop` or graceful `SIGINT` instead.
 
-### Option C: Using task management system
-1. Run `manage_task` with action `list` to identify the server task ID.
-2. Call `manage_task` with action `kill` and the target `TaskId`.
+### Option B: Graceful Signal (Standalone Execution)
+For servers started outside the middleware, send `SIGINT` (Ctrl+C) to allow graceful shutdown:
+```bash
+kill -INT <server_pid>
+```
 
 ### Verification
 After terminating, verify the port is freed:

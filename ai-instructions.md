@@ -86,27 +86,8 @@ Looking at a function in `[official/api/Classes/Database.json](official/api/Clas
 
 Here is a summary of the core scripting concepts required when writing packages.
 
-### 1. File Structure and Loading
-A standard script package has the following layout:
-```text
-my-package/
-├── Package.toml       # Metadata, load requirements, and cleanup options
-├── Shared/
-│   └── Index.lua      # Entrypoint for shared logic (loaded first)
-├── Server/
-│   └── Index.lua      # Entrypoint for server-side logic
-└── Client/
-    ├── Index.lua      # Entrypoint for client-side logic
-    └── ui/
-        ├── index.html # User interface HTML
-        └── index.js   # User interface scripts
-```
-
-#### Package Loading Order
-The Lua file loading order for a package is:
-`Shared/Index.lua` --> `[Side]/Index.lua` (`Server/Index.lua` on the server or `Client/Index.lua` on the client). [verified 2026-08-15 · Nanos 1.151.2]
-
-These `Index.lua` files are loaded automatically by the engine upon package start. There is **no need** to call `Package.Require` to require one `Index.lua` from another. [verified 2026-08-15 · Nanos 1.151.2]
+### 1. Package File Structure & Loading
+See [Context.md](Context.md#package-execution--loading-order) for standard package layout (`Shared/`, `Server/`, `Client/`), execution boundaries, and automatic `Index.lua` loading order (`Shared/Index.lua` -> `[Side]/Index.lua`).
 
 ### 2. Events & Subscriptions
 

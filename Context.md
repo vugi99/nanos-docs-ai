@@ -5,7 +5,7 @@ Understanding the execution boundaries in Nanos World is critical. The architect
 ---
 
 ## 🖥️ Headless Server Context
-The server runs as a dedicated CLI process (`NanosWorldServer.exe`) in a headless environment:
+The server runs as a dedicated CLI process (`NanosWorldServer.exe` on Windows or `NanosWorldServer.sh` on Linux) in a headless environment:
 - **No graphical engine**: The server does not load Unreal Engine assets, maps, 3D meshes, textures, or skeletal structures.
 - **Pure logic execution**: The server runs a standard Lua virtual machine. Its main responsibilities are:
   - Database persistence (ORM interaction).
@@ -46,13 +46,15 @@ end
 ### Client Packages Are Not Auto-Updated
 [verified 2026-08-15 · Nanos 1.151.2]
 
-A connected client keeps a cached copy of each package's Lua files. Editing `.lua` files on disk does **not** push changes to clients. Run `package reload all` (server console) to re-download and reload changed packages on the client.
+A connected client keeps a cached copy of each package's Lua files. Editing `.lua` files on disk does **not** push changes to clients. Run `package reload all` (via server console or `runner.py exec "package reload all"`) to re-download and reload changed packages on connected clients.
 
 ---
 
 ## ⚡ Client-Server Boundary (Remote Events)
 
-Because the server is headless, the **ONLY** way to sync state changes, open/close interfaces, or validate client actions is via **Nanos Remote Events**.
+Because the server is headless, state synchronization, interface control, and client validation occur via **Nanos Remote Events**.
+
+For in-depth remote event signatures, payload handling, and WebUI bridge patterns, see [architecture/client_server_communication.md](architecture/client_server_communication.md).
 
 ```mermaid
 sequenceDiagram
@@ -63,19 +65,19 @@ sequenceDiagram
 
     Client->>WebUI: 1. Trigger UI Opening
     WebUI->>Client: 2. Input Submitted (JS callback)
-    Client->>Server: 3. Events.CallRemote("DepositCash", 500)
+    Client->>Server: 3. Events.CallRemote("DepositCash", Reliability.Reliable, 500)
     Note over Server: 4. Server receives Player + Event Args
     Server->>DB: 5. Verify and update character account balance
     DB-->>Server: 6. Success
-    Server->>Client: 7. Events.CallRemote("UpdateUIBalance", player, 1000)
+    Server->>Client: 7. Events.CallRemote("UpdateUIBalance", player, Reliability.Reliable, 1000)
     Client->>WebUI: 8. Update HTML display
 ```
 
 ### Remote Event Guidelines
-1. **Never trust the client**: The client sends input requests (e.g. `"I want to buy item X"`). The server must validate money, proximity, and inventory space before executing the transaction.
-2. **Authority-first execution**: The server controls the authoritative state. The client only displays representations of that state.
+1. **Never trust the client**: The client sends input requests (e.g. `"I want to buy item X"`). The server must validate authority, proximity, and requirements before executing state changes.
+2. **Authority-first execution**: The server controls authoritative state. The client only displays representations of that state.
 3. **Use reliability rules**: Important actions (e.g. purchasing items, updating characters) must use `Reliability.Reliable` network events. Trivial visual effects (e.g. particles, temporary sync values) can use `Reliability.Unreliable`. [verified 2026-08-15 · Nanos 1.151.2 — both enum values accepted; `Reliable` is the default]
-4. **Defer Client Remote Calls**: Never call `Events.CallRemote(...)` directly at package load time (`Package.Subscribe("Load", ...)`). Always defer until `SpawnLocalPlayer` event fires or `Client.GetLocalPlayer():IsValid()` is true to avoid `Player not found for Remote Event` server errors. [verified 2026-08-15 · Nanos 1.151.2 — a `CallRemote` at client-script load reproduced the exact server error `Player not found for Remote Event '<EventName>'. Maybe it was called too early by the Client?`; the call itself does not raise client-side, it is dropped]
+4. **Defer Client Remote Calls**: Never call `Events.CallRemote(...)` directly at package load time (`Package.Subscribe("Load", ...)`). Always defer until `SpawnLocalPlayer` fires or `Client.GetLocalPlayer():IsValid()` is true to avoid `Player not found for Remote Event` server errors. [verified 2026-08-15 · Nanos 1.151.2 — a `CallRemote` at client-script load reproduced the exact server error `Player not found for Remote Event '<EventName>'. Maybe it was called too early by the Client?`; the call itself does not raise client-side, it is dropped]
 
 ---
 
