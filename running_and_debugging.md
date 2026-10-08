@@ -17,9 +17,10 @@ To start the headless server directly in the current terminal session:
 [verified 2026-08-15 · Nanos 1.151.2]
 
 ### 2. Starting in the Background
-To start the server as an asynchronous background task so it does not block the terminal:
+To start the server as an asynchronous background task so it does not block the terminal, capturing its PID for later termination:
 ```bash
 ./NanosWorldServer.sh &
+SERVER_PID=$!
 ```
 [verified 2026-08-15 · Nanos 1.151.2]
 *When executing via AI agent tools (e.g. `run_command`), configure `WaitMsBeforeAsync` to `1000` to let the server spin up and return task tracking controls to the agent.*
@@ -77,13 +78,13 @@ Use the `Server Version` value (`1.151.2`) when recording engine-version provena
 **CRITICAL: You MUST always terminate the server after checking its output or logs.** The server binds to port 7777 (default) and will block any subsequent server starts if left running. This causes test failures and port conflict errors.
 
 ### Graceful Termination (Recommended)
-Send `SIGINT` (Ctrl+C equivalent) to allow the server to shut down cleanly:
+Send `SIGINT` (Ctrl+C equivalent) to the launched server's PID to allow the server to shut down cleanly:
 ```bash
-kill -INT $(pgrep -f NanosWorldServer)
+kill -INT <server_pid>
 ```
 
 > [!CAUTION]
-> **Avoid `pkill -f NanosWorldServer` as a routine action.** Blindly killing processes with `SIGKILL` bypasses graceful shutdown and can terminate unrelated processes in agent environments. Use graceful `SIGINT` (`kill -INT`) instead.
+> **Avoid `pkill -f NanosWorldServer` or blind `pgrep` commands.** Blindly targeting all matching processes terminates unrelated servers running in other workspaces and bypasses graceful shutdown. Always target the specific server PID (`kill -INT <server_pid>`) recorded at startup.
 
 ### Foreground Execution
 If the server is running in the foreground of the current terminal, send `Ctrl+C` to terminate.
