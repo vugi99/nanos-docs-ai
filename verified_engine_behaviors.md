@@ -257,6 +257,11 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 - `os.clock()` returns **CPU time**, not monotonic wall-clock time. For deadline/timeout math (e.g. collider's client aggregation deadline), `os.clock()` values are only valid for relative deltas within a single process; do not compare them against `Server.GetTime()` / `os.time()` wall-clock values across the network boundary.
 
+### `Timer.ClearInterval` immediately halts recurring execution without trailing callbacks
+[verified 2026-10-08 · Nanos 1.157.1]
+
+- Calling `Timer.ClearInterval(id)` immediately halts the recurring timer without leaving pending or queued callback executions in subsequent ticks or during the same tick. Replacing an active interval by clearing the existing handle and calling `Timer.SetInterval` with a new rate starts cleanly with no duplicate or ghost invocations.
+
 ---
 
 ## 9. Entity iteration
