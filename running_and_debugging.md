@@ -1,35 +1,31 @@
-# Running the Server & Reading Logs
+# Running the Server & Reading Logs (Standalone)
 
-This guide documents the execution commands, command-line arguments, and log files available to developers and AI coding agents when running and debugging the Nanos World server.
+> [!IMPORTANT]
+> **Standalone Execution Only (Without Middleware)**:
+> This guide documents manual and standalone headless server execution, CLI arguments, and direct log files **when NOT using `nanos-middleware`**.
+> When `nanos-middleware` is available or in use, **do NOT read or follow this file**; refer instead to [`nanos-middleware/README.md`](../nanos-middleware/README.md) and [`nanos-middleware/AGENTS.md`](../nanos-middleware/AGENTS.md).
 
 ---
 
 ## 🚀 Starting the Server
 
-### 1. Recommended: Using `nanos-middleware` (Primary for Agents & Tooling)
-Always prefer starting and managing the server through the middleware runner. It provides deterministic lifecycle tracking, IPC daemon sessions, signal detection, and automatic watchdog timeouts:
-
-```bash
-# Start server in background with automatic tracking (offline mode recommended for local development):
-python3 nanos-middleware/scripts/runner.py server start --offline
-
-# Wait deterministically until the server is fully ready (replaces arbitrary sleeps):
-python3 nanos-middleware/scripts/runner.py signals wait --server-ready --timeout 120
-```
-
-### 2. Standalone Server Execution (Without Middleware)
-For manual headless server execution directly in a terminal:
+### 1. Standard Startup Command
+To start the headless server directly in the current terminal session:
 ```bash
 ./NanosWorldServer.sh
 ```
-To run as a background process:
+[verified 2026-08-15 · Nanos 1.151.2]
+
+### 2. Starting in the Background
+To start the server as an asynchronous background task so it does not block the terminal:
 ```bash
 ./NanosWorldServer.sh &
 ```
 [verified 2026-08-15 · Nanos 1.151.2]
+*When executing via AI agent tools (e.g. `run_command`), configure `WaitMsBeforeAsync` to `1000` to let the server spin up and return task tracking controls to the agent.*
 
 ### 3. Performance Profiling Startup
-To run the server with Tracy Profiling enabled for CPU/Memory performance diagnostics, execute:
+To run the server with Tracy Profiling enabled for CPU/Memory performance diagnostics:
 ```bash
 ./NanosWorldServerTracy
 ```
@@ -48,43 +44,27 @@ The server executable accepts parameters to override settings defined in `Config
 | `--port` | `./NanosWorldServer.sh --port 7779` | Overrides default communication ports. [verified 2026-08-15 · Nanos 1.151.2 — startup line shows `Starting Server at Port: 7779`] |
 | `--custom_settings` | `./NanosWorldServer.sh --custom_settings "dev_mode=true"` | Passes custom variable settings query (retrieved via `Server.GetCustomSettings()`). [verified 2026-08-15 · Nanos 1.151.2 — value lands in `Server.GetCustomSettings()`; `"true"` parses as a boolean] |
 
-When using the middleware runner, pass extra CLI flags via `--extra-args` or dedicated flags:
-```bash
-python3 nanos-middleware/scripts/runner.py server start --port 7779 --custom-settings "dev_mode=true"
-```
-
 ---
 
 ## 📋 Reading Logs
 
-When debugging script errors, exceptions, or connection failures, refer to these sources:
+When debugging script errors, exceptions, or connection failures directly:
 
-### 1. Using Middleware (Recommended)
-```bash
-# Read recent server log output:
-python3 nanos-middleware/scripts/runner.py logs --target server --lines 100
-
-# Grep for specific patterns:
-python3 nanos-middleware/scripts/runner.py logs --target server --grep "Error"
-```
-
-### 2. Direct Log Files
-The server stdout is captured in:
-* **`.logs/server_stdout.log`** (when managed by middleware)
-* **`.logs/NanosWorldCore.log`** / **`NanosWorldCore.log`** (engine log)
-
-Inspect directly via:
-```bash
-tail -n 100 .logs/NanosWorldCore.log
-```
+### 1. Main Server Log File
+The primary stdout log is mirrored in:
+* **`.logs/NanosWorldCore.log`**
+* **Read instruction**: Check the last 100 lines using:
+  ```bash
+  tail -100 .logs/NanosWorldCore.log
+  ```
 [verified 2026-08-15 · Nanos 1.151.2 — `.logs/NanosWorldCore.log` exists]
 
-### 3. Determining the Current Nanos World Version
-The server prints its version in the startup banner. You can inspect it via middleware:
+### 2. Determining the Current Nanos World Version
+The server prints its version in the startup banner. Start the server, then search the server log for `Server Version`:
 ```bash
-python3 nanos-middleware/scripts/runner.py logs --target server --grep "Server Version"
+grep "Server Version" .logs/NanosWorldCore.log
 ```
-The startup banner appears as:
+The startup line looks like:
 ```
 Starting Server at Port: 7777. Server Version: 1.151.2. Unreal Version: 5.7.4. Map: 'default-blank-map'. Offline Mode.
 ```
@@ -94,26 +74,19 @@ Use the `Server Version` value (`1.151.2`) when recording engine-version provena
 
 ## 🛑 Terminating the Server
 
-**CRITICAL: You MUST always terminate the server when testing or verification is complete.** The server binds to port 7777 (default) and will block subsequent server starts if left running, causing port conflict errors.
+**CRITICAL: You MUST always terminate the server after checking its output or logs.** The server binds to port 7777 (default) and will block any subsequent server starts if left running. This causes test failures and port conflict errors.
 
-### Option A: Using Middleware (Recommended)
-Always use the middleware runner to stop the server gracefully, ensuring IPC locks and state are cleanly updated:
+### Graceful Termination (Recommended)
+Send `SIGINT` (Ctrl+C equivalent) to allow the server to shut down cleanly:
 ```bash
-python3 nanos-middleware/scripts/runner.py server stop
-```
-If an untracked or stale process is occupying the port:
-```bash
-python3 nanos-middleware/scripts/runner.py server stop --force
+kill -INT $(pgrep -f NanosWorldServer)
 ```
 
 > [!CAUTION]
-> **Avoid `pkill -f NanosWorldServer` as a routine action.** Blindly killing processes bypasses graceful shutdown, leaves stale session tokens in `.logs/`, and risks terminating unrelated processes. Use `runner.py server stop` or graceful `SIGINT` instead.
+> **Avoid `pkill -f NanosWorldServer` as a routine action.** Blindly killing processes with `SIGKILL` bypasses graceful shutdown and can terminate unrelated processes in agent environments. Use graceful `SIGINT` (`kill -INT`) instead.
 
-### Option B: Graceful Signal (Standalone Execution)
-For servers started outside the middleware, send `SIGINT` (Ctrl+C) to allow graceful shutdown:
-```bash
-kill -INT <server_pid>
-```
+### Foreground Execution
+If the server is running in the foreground of the current terminal, send `Ctrl+C` to terminate.
 
 ### Verification
 After terminating, verify the port is freed:
