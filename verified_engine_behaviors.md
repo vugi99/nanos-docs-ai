@@ -65,6 +65,13 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
   - If observer hooks are removed upon explicit release, subsequent real reloads of that consumer package will **not** trigger unload observers, leaving the library's internal generation counter stale and preventing the reloaded consumer from establishing new owned registrations.
   - **Stale generation callbacks**: Because delayed or manual callbacks can fire after a generation transition, lifecycle handlers observing unload events must guard against stale generation parameters (`if generation and generation < current_generation then return end`). Stale callbacks must not increment current generation counters or remove active unload hooks.
 
+### `Server.ReloadPackage` can replace the environment before target initialization finishes
+[verified 2026-10-10 · Nanos 1.158.2]
+
+- In an owned offline server probe, `Server.ReloadPackage` exposed a new target environment before the target's `Server/Index.lua` had set its revision sentinel. A selected test started during that gap and observed `nil`; a manual reload showed the target index setting the sentinel before the load-complete log.
+- A path runner that needs fresh package state should wait for the target environment to change, then confirm the same loaded environment remains present through a short settle interval before dispatch. The probe passed after adding that gate; see [Collider task 052 evidence](../Packages/collider/.agents/NAT/evidence/plans/052-reload-probe.log) and [server freshness evidence](../Packages/collider/.agents/NAT/evidence/plans/052-server-freshness.log).
+- This probe confirms an ordering race and a successful 100 ms settle on this fixture. It does not establish a universal upper bound for arbitrary package initialization time.
+
 ---
 
 ## 2. The `File` class
