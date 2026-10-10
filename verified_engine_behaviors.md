@@ -258,10 +258,11 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 - `os.clock()` returns **CPU time**, not monotonic wall-clock time. For deadline/timeout math (e.g. collider's client aggregation deadline), `os.clock()` values are only valid for relative deltas within a single process; do not compare them against `Server.GetTime()` / `os.time()` wall-clock values across the network boundary.
 
-### `Timer.ClearInterval` immediately halts recurring execution without trailing callbacks
-[verified 2026-10-08 · Nanos 1.157.1]
+### ResetSettings interval replacement passed one bounded native callback probe
+[observed 2026-10-10 · Nanos 1.158.2 · client]
 
-- Calling `Timer.ClearInterval(id)` immediately halts the recurring timer without leaving pending or queued callback executions in subsequent ticks or during the same tick. Replacing an active interval by clearing the existing handle and calling `Timer.SetInterval` with a new rate starts cleanly with no duplicate or ghost invocations.
+- In a 1.1-second client probe of `ClogsBridge.ResetSettings()`, five timer callbacks ran across two registrations. The original interval was invalid, its default-interval replacement was valid, and each queued marker was dispatched once. The capture supports this observed reset sequence; it does not establish every possible callback ordering or general `Timer.ClearInterval` race behavior. See the [probe script](../Packages/clogs-bridge/.agents/NAT/evidence/reviews/tasks/003-native-timer-probe.lua) and [captured output](../Packages/clogs-bridge/.agents/NAT/evidence/reviews/tasks/003-native-timer-probe.log).
+- The earlier 2026-10-08 Nanos 1.157.1 probe called `SetInterval` and `ClearInterval` synchronously and observed no callback (`dispatched=0`). It did not test whether a running callback can trail interval replacement.
 
 ---
 
