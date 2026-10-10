@@ -371,3 +371,17 @@ Evidence: events `Shared/Tests/Integration/NativeAdapters/LiveNativeReplacementT
 - `Package.LoadFile(path)` returns a compiled chunk, and calling `chunk(env)` executes the module body with `env` as its environment. A module loaded this way is a fully independent instance: two loads of the same path produce different tables, upvalues and module-level registries, and neither is the copy the engine cached for the package.
 - Consequence for loader/test tooling: re-loading a framework module that owns process-global state creates a second, disconnected copy of that state. Verified live with collider's `Shared/Async.lua` — a sandboxed test file that re-required it through a per-file loader received a second Async session stack, so the running session thread (owned by the original instance) was never resumed and the test session hung until the server restarted. Isolate only modules whose state is file-local; delegate framework and lifecycle modules to `Package.Require`.
 - The verified positive case is the same mechanism used deliberately: a per-file isolated load gives the next file a pristine module while the engine-cached instance keeps the previous file's mutations, which is what makes `collider ptest --isolate` able to isolate module state between test files.
+
+## Safe file existence probing and native `File.Exists` behaviors
+
+[verified 2026-10-10 · Nanos 1.158.2 · Server and Client]
+
+- **Native `File.Exists("")` returns `true`**: Passing an empty string `""` to native `File.Exists` evaluates to `true` on the engine runtime (as it resolves to the current working directory). Probing utilities must guard against empty/whitespace paths explicitly.
+- **Native `File.Exists` raises an unhandled error on path traversal**: Calling `File.Exists("Packages/../../etc/passwd")` raises a native Lua error: `Error on calling method 'File.Exists()': Cannot load file '...'. On Server side you are only allowed to access files that are inside the 'Server/' folder!` rather than returning `false`. All native `File.Exists` invocations must be guarded by `pcall`, and callers should sanitize against `..` directory traversal before probing.
+- **Filesystem prefix differences across sides**:
+  - **Server**: Package-relative files on disk are prefixed with `Packages/<pkg>/...` (e.g. `Packages/collider/Shared/Sandbox.lua`).
+  - **Client**: Downloaded package files are located outside the executing package sandbox and accessed via `../<pkg>/...` (e.g. `../collider/Shared/Sandbox.lua`).
+- **Client encrypted scripts and non-executing fallback**:
+  - The native `File` class cannot read `.lua` files (not on the whitelist).
+  - On the client, native `File.Exists` works for non-whitelisted extensions, but if a candidate script is packaged in an encrypted container or unreadable via direct filesystem queries, `pcall(Package.LoadFile, "<pkg>/<path>.lua")` serves as a safe fallback probe (which compiles the chunk without executing it).
+
