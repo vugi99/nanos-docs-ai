@@ -356,6 +356,7 @@ Evidence: live server probes and `Packages/vnetworking/Server/Tests/CodecParityT
 Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_discovery_and_deprecations.md).
 
 - **Registry tables**: `debug.getregistry().classes` exposes active native engine classes (with internal `_S` singleton / `_I` instantiable suffixes; strip `_[SI]$` to map to canonical `_G` names); `debug.getregistry().inherited_classes` exposes runtime inherited classes created via `Class.Inherit()`.
+- **Registry shape on 1.158.2**: the server registry had numeric keys and class-table values with raw `__name` matching server globals. Do not require string keys ending in `_S` or `_I`; inspect values and verify the current engine's shape. [verified 2026-10-11 · Nanos 1.158.2; evidence](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
 - **Deprecated class aliases**: Deprecated classes (`Vehicle`, `TextRenderAlignCamera`, `TextRenderBevelType`, `WebUIVisibility`) are empty tables in `_G` that do NOT appear in `debug.getregistry().classes`. Their metatable has an `__index` function from `"Lua Global Shared Library"` which triggers `Warning: '[ClassName]' is deprecated and should not be used anymore.` whenever any field is accessed.
 - **Safe raw access**: Checking table properties on unverified tables must use `rawget(tbl, key)` (e.g. `rawget(tbl, "_is_nanos_mock")`) to avoid triggering `__index`.
 - **Safe class dumping**: Raw iteration via `next(tbl, key)` allows reading keys on native classes without triggering metamethods (`__index` or `__pairs`).
@@ -391,4 +392,69 @@ Evidence: events `Shared/Tests/Integration/NativeAdapters/LiveNativeReplacementT
 - **Client encrypted scripts and non-executing fallback**:
   - The native `File` class cannot read `.lua` files (not on the whitelist).
   - On the client, native `File.Exists` works for non-whitelisted extensions, but if a candidate script is packaged in an encrypted container or unreadable via direct filesystem queries, `pcall(Package.LoadFile, "<pkg>/<path>.lua")` serves as a safe fallback probe (which compiles the chunk without executing it).
+
+
+
+## Native dimension discovery and lifecycle
+
+### Dimension setters coerce values beyond the documented ID domain
+[verified 2026-10-11 · Nanos 1.158.2 · offline server]
+
+- `Server.SetDefaultPlayerDimension`, `Server.SetDefaultEntityDimension`, and `Prop:SetDimension` round-tripped 1, 2, 37, and 65535. They rejected 0, NaN, positive infinity, strings, booleans, and missing values.
+- The same setters accepted 65536, -1, and 1.5. Getter values were 65536, 4294967295, and 1 respectively. This describes setter/readback behavior only; it does not expand the documented supported dimension domain. Library code should remain within the official 1..65535 range and apply its own integer validation.
+- Probe evidence: [`001-native-bounds.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-native-bounds.log), [`001-restoration.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-restoration.log).
+
+### Prop event subscriptions include instances of a later inherited class
+[verified 2026-10-11 · Nanos 1.158.2 · offline server]
+
+- A listener subscribed to `Prop` before `Prop.Inherit("VDimNativeDiscoveryChild")` received the child instance's `Spawn`, `DimensionChange`, and `Destroy` events once each. The callback's `GetClass()` returned the child class.
+- A preexisting Prop remained visible to a later `Prop.GetPairs()` scan. The parent scan contained three Props while the child scan contained one; code that unions these enumerations must deduplicate instance identity.
+- This directly verifies only Prop and a runtime-created Prop child. It is not a per-class guarantee for every native entity type.
+- Probe evidence: [`001-membership-events.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-membership-events.log), [`001-native-discovery-runtime.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
+
+### Player disconnect ordering preserves a readable Player during Destroy
+[verified 2026-10-11 · Nanos 1.158.2 · offline server with one managed client]
+
+- On a real client disconnect, `Player.Destroy` fired before `Server.PlayerDisconnect`. In the `Player.Destroy` callback, `IsValid()` was true, `GetID()` was callable, and `Player.GetPairs()` still contained one entry. `Server.PlayerDisconnect` then ran with five string arguments.
+- A membership observer should remove the Player from its index in `Player.Destroy`; `Server.PlayerDisconnect` is a later identity-free notification, not a replacement carrying a Player reference.
+- Probe evidence: [`001-late-load-disconnect.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-late-load-disconnect.log).
+
+### Dimension-capable native class discovery is broader than documented support
+[verified 2026-10-11 · Nanos 1.158.2 · server realm]
+
+- Raw inspection of `debug.getregistry().classes` found 34 class tables matching their same-named server globals. Eighteen exposed both `GetDimension` and `SetDimension`; all eighteen also exposed callable `GetPairs` and completed an enumeration.
+- Seventeen of those classes have an official entity/actor API contract and are retained as supported candidates. `CharacterGASP` exposed the methods at runtime but lacked an official class API contract, so it was excluded. `Vehicle` was not a registry root; `VehicleWheeled` and `VehicleWater` were.
+- These are discovery and enumeration observations. Only Prop event delivery and real Player lifecycle events were directly exercised in this spike; other classes still need event/cascade acceptance coverage.
+- Probe evidence: [`001-class-coverage.csv`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-class-coverage.csv), [`001-native-discovery-runtime.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
+
+### Routing an occupied Character via Player exits its wheeled vehicle
+[verified 2026-10-11 · Nanos 1.158.2 · offline server with two managed clients]
+
+In a managed offline server with two real Windows clients (Player IDs 11 and 12), a Player possessed Character holding a Melee and carrying a nested pair of attached Props entered seat 0 of a probe-created `VehicleWheeled` with a configured `SetDoor` seat. Calling only `Player:SetDimension(2)` moved the Melee, child Prop, root Prop, controlled Character, then Player (the observed `DimensionChange` callback order). `Character:GetVehicle()` then returned nil and `GetVehicleSeat()` returned -1; the vehicle remained valid in the source dimension. The destination client saw the Player, Character, held object and attached actors, while the source client saw the vehicle but not the moved graph. This is native engine propagation; the library must not synthesize it.
+
+The result is scoped to Nanos 1.158.2 and the recorded fixture. The transfer case was a successful native route. The separately tested invalid dimension 0 was rejected and left the Player, Character, picked Melee and attachment graph unchanged. Process-to-player attribution for the downloaded package marker remained unavailable.
+
+Probe evidence: [`002-possessed-route-seat-response.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-possessed-route-seat-response.json), [`002-client-possessed-primary-11.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-client-possessed-primary-11.json), [`002-client-possessed-graph-11.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-client-possessed-graph-11.json), [`002-client-possessed-primary-12.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-client-possessed-primary-12.json), [`002-client-possessed-graph-12.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-client-possessed-graph-12.json), [`002-failure-actor-cleanup-response.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-failure-actor-cleanup-response.json). Task002 commit `7485c1d` retains the full matrix and run context.
+
+---
+
+## Native JSON serialization and deserialization behaviors
+
+### Native `JSON.parse` Deserializes String Representations Only for `native-lua-library` Classes
+[verified 2026-10-11 · Nanos 1.158.2 · Server]
+
+- **Automatic Constructor Deserialization**: When `JSON.parse` processes a string literal matching a constructor format such as `"Vector(1, 2, 3)"`, `"Rotator(0, 90, 0)"`, or `"Color(1, 0, 0, 1)"`, the engine automatically instantiates the corresponding Lua table populated with its native class metatable.
+- **Strictly Restricted to `native-lua-library` Classes**: Automatic class instantiation is strictly limited to the math and utility classes defined in the engine's built-in `native-lua-library` (`official/native-lua-library/Classes/`):
+  - `Vector` (`Vector.lua`)
+  - `Rotator` (`Rotator.lua`)
+  - `Color` (`Color.lua`)
+  - `Quat` (`Quat.lua`)
+  - `Vector2D` (`Vector2D.lua`)
+  - `Matrix` (`Matrix.lua`)
+- **No Arbitrary Code Execution or Custom Class Construction**: `JSON.parse` does not evaluate arbitrary Lua code, invoke unexposed functions, or instantiate custom user-defined classes or entity classes (such as `Prop`, `Character`, `Database`). Strings matching other patterns remain plain Lua strings.
+- **Null & Collection Semantics**:
+  - `JSON.parse("null")` evaluates to `nil`.
+  - In JSON arrays containing `null` elements (e.g. `[1, null, 3]`), the null entries decode as `nil` holes in the resulting sequential table.
+  - `JSON.parse("{}")` and `JSON.parse("[]")` both decode to empty tables `{}`. Conversely, `JSON.stringify({})` serializes an empty table as `"[]"`.
+- Probe evidence: [`005-native-probe.log`](../Packages/vconfig/.agents/NAT/evidence/tasks/005-native-probe.log), [`NativeJSONProbe.lua`](../Packages/vconfig/Server/Tests/Probes/NativeJSONProbe.lua).
 
