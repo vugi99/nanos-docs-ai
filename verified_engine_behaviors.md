@@ -356,7 +356,7 @@ Evidence: live server probes and `Packages/vnetworking/Server/Tests/CodecParityT
 Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_discovery_and_deprecations.md).
 
 - **Registry tables**: `debug.getregistry().classes` exposes active native engine classes (with internal `_S` singleton / `_I` instantiable suffixes; strip `_[SI]$` to map to canonical `_G` names); `debug.getregistry().inherited_classes` exposes runtime inherited classes created via `Class.Inherit()`.
-- **Registry shape on 1.158.2**: the server registry had numeric keys and class-table values with raw `__name` matching server globals. Do not require string keys ending in `_S` or `_I`; inspect values and verify the current engine's shape. [verified 2026-10-11 · Nanos 1.158.2; evidence](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
+- **Registry shape on 1.158.2**: the server registry had numeric keys and class-table values with raw `__name` matching server globals. Do not require string keys ending in `_S` or `_I`; inspect values and verify the current engine's shape. [verified 2026-10-11 · Nanos 1.158.2; evidence](../Packages/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
 - **Deprecated class aliases**: Deprecated classes (`Vehicle`, `TextRenderAlignCamera`, `TextRenderBevelType`, `WebUIVisibility`) are empty tables in `_G` that do NOT appear in `debug.getregistry().classes`. Their metatable has an `__index` function from `"Lua Global Shared Library"` which triggers `Warning: '[ClassName]' is deprecated and should not be used anymore.` whenever any field is accessed.
 - **Safe raw access**: Checking table properties on unverified tables must use `rawget(tbl, key)` (e.g. `rawget(tbl, "_is_nanos_mock")`) to avoid triggering `__index`.
 - **Safe class dumping**: Raw iteration via `next(tbl, key)` allows reading keys on native classes without triggering metamethods (`__index` or `__pairs`).
@@ -402,7 +402,7 @@ Evidence: events `Shared/Tests/Integration/NativeAdapters/LiveNativeReplacementT
 
 - `Server.SetDefaultPlayerDimension`, `Server.SetDefaultEntityDimension`, and `Prop:SetDimension` round-tripped 1, 2, 37, and 65535. They rejected 0, NaN, positive infinity, strings, booleans, and missing values.
 - The same setters accepted 65536, -1, and 1.5. Getter values were 65536, 4294967295, and 1 respectively. This describes setter/readback behavior only; it does not expand the documented supported dimension domain. Library code should remain within the official 1..65535 range and apply its own integer validation.
-- Probe evidence: [`001-native-bounds.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-native-bounds.log), [`001-restoration.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-restoration.log).
+- Probe evidence: [`001-native-bounds.log`](../Packages/vdimension/.agents/NAT/evidence/plans/001-native-bounds.log), [`001-restoration.log`](../Packages/vdimension/.agents/NAT/evidence/plans/001-restoration.log).
 
 ### Prop event subscriptions include instances of a later inherited class
 [verified 2026-10-11 · Nanos 1.158.2 · offline server]
@@ -410,14 +410,14 @@ Evidence: events `Shared/Tests/Integration/NativeAdapters/LiveNativeReplacementT
 - A listener subscribed to `Prop` before `Prop.Inherit("VDimNativeDiscoveryChild")` received the child instance's `Spawn`, `DimensionChange`, and `Destroy` events once each. The callback's `GetClass()` returned the child class.
 - A preexisting Prop remained visible to a later `Prop.GetPairs()` scan. The parent scan contained three Props while the child scan contained one; code that unions these enumerations must deduplicate instance identity.
 - This directly verifies only Prop and a runtime-created Prop child. It is not a per-class guarantee for every native entity type.
-- Probe evidence: [`001-membership-events.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-membership-events.log), [`001-native-discovery-runtime.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
+- Probe evidence: [`001-membership-events.log`](../Packages/vdimension/.agents/NAT/evidence/plans/001-membership-events.log), [`001-native-discovery-runtime.log`](../Packages/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
 
 ### Player disconnect ordering preserves a readable Player during Destroy
 [verified 2026-10-11 · Nanos 1.158.2 · offline server with one managed client]
 
 - On a real client disconnect, `Player.Destroy` fired before `Server.PlayerDisconnect`. In the `Player.Destroy` callback, `IsValid()` was true, `GetID()` was callable, and `Player.GetPairs()` still contained one entry. `Server.PlayerDisconnect` then ran with five string arguments.
 - A membership observer should remove the Player from its index in `Player.Destroy`; `Server.PlayerDisconnect` is a later identity-free notification, not a replacement carrying a Player reference.
-- Probe evidence: [`001-late-load-disconnect.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-late-load-disconnect.log).
+- Probe evidence: [`001-late-load-disconnect.log`](../Packages/vdimension/.agents/NAT/evidence/plans/001-late-load-disconnect.log).
 
 ### Dimension-capable native class discovery is broader than documented support
 [verified 2026-10-11 · Nanos 1.158.2 · server realm]
@@ -425,7 +425,7 @@ Evidence: events `Shared/Tests/Integration/NativeAdapters/LiveNativeReplacementT
 - Raw inspection of `debug.getregistry().classes` found 34 class tables matching their same-named server globals. Eighteen exposed both `GetDimension` and `SetDimension`; all eighteen also exposed callable `GetPairs` and completed an enumeration.
 - Seventeen of those classes have an official entity/actor API contract and are retained as supported candidates. `CharacterGASP` exposed the methods at runtime but lacked an official class API contract, so it was excluded. `Vehicle` was not a registry root; `VehicleWheeled` and `VehicleWater` were.
 - These are discovery and enumeration observations. Only Prop event delivery and real Player lifecycle events were directly exercised in this spike; other classes still need event/cascade acceptance coverage.
-- Probe evidence: [`001-class-coverage.csv`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-class-coverage.csv), [`001-native-discovery-runtime.log`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
+- Probe evidence: [`001-class-coverage.csv`](../Packages/vdimension/.agents/NAT/evidence/plans/001-class-coverage.csv), [`001-native-discovery-runtime.log`](../Packages/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
 
 ### Routing an occupied Character via Player exits its wheeled vehicle
 [verified 2026-10-11 · Nanos 1.158.2 · offline server with two managed clients]
@@ -434,7 +434,7 @@ In a managed offline server with two real Windows clients (Player IDs 11 and 12)
 
 The result is scoped to Nanos 1.158.2 and the recorded fixture. The transfer case was a successful native route. The separately tested invalid dimension 0 was rejected and left the Player, Character, picked Melee and attachment graph unchanged. Process-to-player attribution for the downloaded package marker remained unavailable.
 
-Probe evidence: [`002-possessed-route-seat-response.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-possessed-route-seat-response.json), [`002-client-possessed-primary-11.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-client-possessed-primary-11.json), [`002-client-possessed-graph-11.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-client-possessed-graph-11.json), [`002-client-possessed-primary-12.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-client-possessed-primary-12.json), [`002-client-possessed-graph-12.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-client-possessed-graph-12.json), [`002-failure-actor-cleanup-response.json`](../.worktrees/parallel-second-vdimension-001-004/vdimension/.agents/NAT/evidence/plans/002-failure-actor-cleanup-response.json). Task002 commit `7485c1d` retains the full matrix and run context.
+Probe evidence: [`002-possessed-route-seat-response.json`](../Packages/vdimension/.agents/NAT/evidence/plans/002-possessed-route-seat-response.json), [`002-client-possessed-primary-11.json`](../Packages/vdimension/.agents/NAT/evidence/plans/002-client-possessed-primary-11.json), [`002-client-possessed-graph-11.json`](../Packages/vdimension/.agents/NAT/evidence/plans/002-client-possessed-graph-11.json), [`002-client-possessed-primary-12.json`](../Packages/vdimension/.agents/NAT/evidence/plans/002-client-possessed-primary-12.json), [`002-client-possessed-graph-12.json`](../Packages/vdimension/.agents/NAT/evidence/plans/002-client-possessed-graph-12.json), [`002-failure-actor-cleanup-response.json`](../Packages/vdimension/.agents/NAT/evidence/plans/002-failure-actor-cleanup-response.json). Task002 commit `7485c1d` retains the full matrix and run context.
 
 ---
 
