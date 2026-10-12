@@ -458,3 +458,21 @@ Probe evidence: [`002-possessed-route-seat-response.json`](../Packages/vdimensio
   - `JSON.parse("{}")` and `JSON.parse("[]")` both decode to empty tables `{}`. Conversely, `JSON.stringify({})` serializes an empty table as `"[]"`.
 - Probe evidence: [`005-native-probe.log`](../Packages/vconfig/.agents/NAT/evidence/tasks/005-native-probe.log), [`NativeJSONProbe.lua`](../Packages/vconfig/Server/Tests/Probes/NativeJSONProbe.lua).
 
+
+---
+
+## Native class discovery and inherited class lifecycle on 1.159.0
+
+[verified 2026-10-13 · Nanos 1.159.0 · offline server and one real native client]
+
+Detailed classifier decision and raw captures: [nclasses Task 001](../Packages/nclasses/.agents/NAT/evidence/plans/001-classifier-decision.md) and [Task 002](../Packages/nclasses/.agents/NAT/evidence/plans/002-inheritance-decision.md).
+
+- **Registry access is gone, `_G` scan works**: `debug.getregistry()` still exists but is rejected by the default restrictions; the realm's `_G` holds every native class object. Raw `next`/`rawget` iteration invokes no candidate metamethod (a sentinel `__index`/`__newindex`/`__pairs`/`__call` counter stayed at zero on both realms).
+- **Engine class object shape**: a table with a non-empty string `rawget(t,"__name")`, a table `__entities`, a table `__custom_function`, a table `__inherited_classes`, a numeric `__id` and a metatable holding C functions. Entity/instantiable classes additionally expose `GetPairs`, `GetAll`, `GetCount` and `GetByIndex`; static classes do not. Structs (`Vector`, `Rotator`, `Color`, `Quat`, `Vector2D`, `Matrix`) are Lua tables whose metatable holds only a Lua `__call`; enums are number-only tables; deprecated placeholders (`Vehicle`, `TextRenderAlignCamera`, `TextRenderBevelType`, `WebUIVisibility`) are empty tables whose metatable `__index` is a Lua function with `debug.getinfo` source `Lua Global Shared Library`.
+- **Utility classes are structurally identical to static classes**: `JSON` and `TOML` carry the same scaffold and the same shared `__index` C function as `Server`/`Events` (identical `__function` table size); structural discovery cannot exclude them without a maintained catalog.
+- **Side separation is structural**: `_G.Server` exists only on the server (24 entity and 10 static classes found) and `_G.Client` only on the client (32 entity and 21 static classes found); `World` is a 1.159.0 static class absent from the local API snapshot.
+- **Inherited classes are globals with the native scaffold**: `Class.Inherit(name)` registers the class in the engine *and* writes `_G[name]`, even when the declaring package keeps it in a private `_ENV` local. `GetParentClass()` returns `nil` on native roots and the parent table by identity on subclasses, which separates the inherited category. There is no global inherited-class registry (`_G.__inherited_classes` is `nil`).
+- **`GetInheritedClasses(true)` is recursive** and returns descendants deepest-first; `(false)` returns direct children only. Both are dot-call statics bound to the class (`Prop.GetInheritedClasses(true)`); `Prop.Inherit(name, custom_values)` also takes no explicit `self`, and passing one raises `Invalid params when creating Inherited Class. Expected 'table' in the 2nd parameter.`
+- **Ancestor `ClassRegister` delivery covers two-level chains**: a listener on the root received both the child and the immediately created grandchild with no `_G` rescan. A listener installed on both the root and the intermediate class receives the same registration twice, so consumers must deduplicate by class-table identity. `Unsubscribe("ClassRegister", callback)` removes exactly the callback returned by `Subscribe`.
+- **Package unload retains inherited classes**: `Server.UnloadPackage(name)` (deferred, emits `PackageUnload`) leaves the class table, its `__id` and its `_G` global alive, and `GetInheritedClasses(true)` still lists it. `Class.Inherit` with a name owned by another environment raises `There is already an inherited class with the name '<name>'!`, while the owning environment receives the existing table again. `package reload all` restarts the Lua VM, clears the class globals and lets the same name be registered again.
+- **No `Server.Log`**: on 1.159.0 logging goes through `Console.Log`/`Warn`/`Error`/`Debug`; `Server.Log` does not exist.
