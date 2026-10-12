@@ -361,6 +361,15 @@ Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_di
 - **Safe raw access**: Checking table properties on unverified tables must use `rawget(tbl, key)` (e.g. `rawget(tbl, "_is_nanos_mock")`) to avoid triggering `__index`.
 - **Safe class dumping**: Raw iteration via `next(tbl, key)` allows reading keys on native classes without triggering metamethods (`__index` or `__pairs`).
 
+## Local event argument delivery and inherited-class registration
+
+[verified 2026-10-13 · Nanos 1.159.0 · Server and Client]
+
+- **Metatable arguments are dropped**: `Events.Call(event, value, ...)` replaces any argument whose value carries a metatable with `nil` and shifts the remaining arguments left; the event name and argument count are otherwise preserved. Engine class tables (`Prop`), inherited class tables and plain API tables all carry a metatable and are dropped; a metatable-free plain table and a string pass through unchanged. Design local event payloads around primitives or metatable-free tables. Evidence: [`Packages/nclasses` task 005 argument probe](../Packages/nclasses/.agents/NAT/evidence/plans/005-event-argument-probe.log).
+- **Observer errors do not abort dispatch**: an error raised inside one `Events.Subscribe` callback is logged by the engine (`Lua Error on User Defined Event`) and the remaining listeners still run; `Events.Call` returns `true`. A listener that returns `false` instead stops the dispatch immediately and makes `Events.Call` return `false`. Evidence: [`005-dispatch-probe-server.log`](../Packages/nclasses/.agents/NAT/evidence/plans/005-dispatch-probe-server.log).
+- **ClassRegister delivery and re-subscription**: `Class.Subscribe("ClassRegister", handler)` delivers the new class table (a table argument, not a name) to listeners installed on any ancestor, including root providers, and it reports the same registration to every subscribed ancestor. `Class.Unsubscribe("ClassRegister", handler)` removes exactly that callback. Delivery does not resume for a provider that was unsubscribed and subscribed again, and repeated `package reload all` cycles degrade delivery further within one process. Evidence: [`006-reload-matrix.md`](../Packages/nclasses/.agents/NAT/evidence/plans/006-reload-matrix.md).
+- **Inherited classes survive lifecycle boundaries**: `Server.UnloadPackage(name)` retains the classes created by that package with identical identity, globals and parent links; `package reload all` keeps the tables and parent links while the fresh code generation must scan again to classify them. Re-registering a retained name is rejected with `There is already an inherited class with the name '<name>'!`. Evidence: [`006-stale-class-probe.log`](../Packages/nclasses/.agents/NAT/evidence/plans/006-stale-class-probe.log).
+
 ## Consumer unload boundaries and native instance lookup
 
 [verified 2026-10-05 · Nanos 1.157.1 · Server and Client]
