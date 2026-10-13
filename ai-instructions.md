@@ -42,6 +42,11 @@ Below is a map of the repository's main files and directories to help you find i
   * `[official/native-lua-library/Server.lua](official/native-lua-library/Server.lua)`: Registers `Package.Require` into `package.searchers`.
   * `[official/native-lua-library/Client.lua](official/native-lua-library/Client.lua)`: Aliases `require = Package.Require`.
 
+* **`[changelogs/](changelogs/)`**: Complete historical release notes archive and version index.
+  * `[changelogs/CHANGELOG_MAP.md](changelogs/CHANGELOG_MAP.md)`: Master index mapping all game releases with versions, release dates, and highlights.
+  * `[changelogs/changelogs/](changelogs/changelogs/)`: Per-version markdown release note files (e.g. `1.151.3.md`).
+  * `[changelogs/fetch_changelogs.py](changelogs/fetch_changelogs.py)`: Automation script for fetching updates from the nanos world API.
+
 ---
 
 ## 🔍 How to Query & Access the Nanos World API
