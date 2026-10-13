@@ -381,6 +381,14 @@ Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_di
 
 Evidence: events `Shared/Tests/Integration/NativeAdapters/LiveNativeReplacementTests.lua`, `Shared/Tests/Probes/Review017LifecycleProbe.lua`, and review 017 resolution (2026-10-05). Numeric damage aggregation and broader native event/side/version conformance remain unverified; these measurements do not enable production native replacement.
 
+## Package environment exposes native backing handles on 1.159.0
+
+[verified 2026-10-13 · Nanos 1.159.0 · offline server]
+
+- Iterating the exported `collider` package environment with `pairs` and checking values with `type` found `Package_I` and `Timer_I` as userdata fields. The public `Package` and `Timer` tables remain separate API facades. Per-file environment isolation must omit those engine-owned backing handles and install its tracked public facades; other live userdata values still require an explicit capability failure unless an owned adapter can isolate them.
+
+Evidence: [Collider task 062 1.159.0 server runtime capture](../Packages/collider/.agents/NAT/evidence/plans/062-task062-runtime-followup.log).
+
 ## Sandbox module re-instantiation splits process-global module state
 
 [verified 2026-10-06 · Nanos 1.157.1 · Server and Client]
