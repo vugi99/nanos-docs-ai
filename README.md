@@ -8,11 +8,18 @@ Nanos World documentation for AI agents.
 git clone --recurse-submodules https://github.com/vugi99/nanos-docs-ai.git
 ```
 
-The official references are tracked as git submodules under `official/`:
+The references and changelogs are tracked as git submodules:
 - `official/api/` — official API JSON schemas (https://github.com/nanos-world/api.git)
 - `official/config-files/` — official configuration file templates (https://github.com/nanos-world/nanos-world-server.git)
 - `official/docs/` — official Docusaurus docs source (https://github.com/nanos-world/docs.git)
 - `official/native-lua-library/` — community's official Lua utilities library (https://github.com/nanos-world/native-lua-library.git)
+- `changelogs/` — archived and indexed game changelogs (https://github.com/vugi99/nanos-changelog.git)
+
+## 📜 Changelogs
+
+Historical game release notes and updates are archived in [`changelogs/`](changelogs/):
+- **[Changelog Map & Index](changelogs/CHANGELOG_MAP.md)**: Browse all releases organized by version series with release dates and highlights.
+- Individual release notes are stored in [`changelogs/changelogs/`](changelogs/changelogs/).
 
 ## 🤖 AI Instructions
 
