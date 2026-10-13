@@ -29,6 +29,12 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 ---
 
+## Package lifecycle timing on Nanos 1.159.0
+
+- [verified 2026-10-13 · Nanos 1.159.0] On an offline server and two native Windows clients, the target's exported `_ENV` and correctly owned `Package.GetName()` were already available inside the native `PackageLoad` callback. Inside `PackageUnload`, native `IsPackageLoaded(name)` still returned true and the previous export remained visible. Treat the unload notification as authoritative for invalidation until a subsequent load; checking native membership alone inside that callback admits stale state. A native target reload produced a different environment identity in both realms. Evidence: Collider task 062, `062-native-after-results.json` and `062-native-after-runtime.log` under `Packages/collider/.agents/NAT/evidence/plans/`.
+
+---
+
 ## 1. Package loading
 
 ### `Package.LoadFile` raises on missing files (does NOT return `nil, err`)
