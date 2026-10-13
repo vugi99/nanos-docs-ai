@@ -10,3 +10,6 @@
 [submodule "official/native-lua-library"]
 	path = official/native-lua-library
 	url = https://github.com/nanos-world/native-lua-library.git
+[submodule "changelogs"]
+	path = changelogs
+	url = https://github.com/vugi99/nanos-changelog.git
