@@ -387,17 +387,6 @@ Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_di
   unresolved.
 - **Inherited classes survive lifecycle boundaries**: `Server.UnloadPackage(name)` retains the classes created by that package with identical identity, globals and parent links; `package reload all` keeps the tables and parent links while the fresh code generation must scan again to classify them. Re-registering a retained name is rejected with `There is already an inherited class with the name '<name>'!`. Evidence: [`006-stale-class-probe.log`](../Packages/nclasses/.agents/NAT/evidence/plans/006-stale-class-probe.log).
 
-## Consumer unload boundaries and native instance lookup
-
-[verified 2026-10-05 · Nanos 1.157.1 · Server and Client]
-
-- Calling a consumer package’s `Package.Subscribe("Unload", handler)` observes that actual consumer’s independent reload while the observing package stays loaded. Remove owned hooks when the consumer unloads; callbacks must become inert after teardown. (Earlier probing accessed consumer environments via `debug.getregistry().environments`, which is obsolete and restricted on 1.159.0+; see [`historical_engine_behaviors.md`](historical_engine_behaviors.md)).
-- Native Trigger instances are userdata; their visible metatable is opaque. Trigger’s raw `__custom_function` table accepts owned Lua overrides of instance `Subscribe`, `Unsubscribe` and `CallEvent`. Restoring the prior raw fields restores native lookup. Do not infer a general writable userdata metatable or class-independent layout from this result.
-- Original Trigger `ValueChange` controls (`SetValue`) notified static then instance listeners on both sides. VEvents’ instance-first ordering is an intentional difference, not native parity. Original Trigger `Spawn` listeners registered before experimental replacement continued receiving notifications during replacement and after restoration; there is no migration into VEvents ownership.
-- Original static `Destroy` subscription receives real destruction notifications and can release VEvents proxy instance hosts. Synthetic `CallEvent("Destroy")` does not destroy an entity. Existing and future Trigger inherited classes exposed by `__inherited_classes`/`ClassRegister` acquired the current parent lease set in live two-owner tests.
-
-Evidence: events `Shared/Tests/Integration/NativeAdapters/LiveNativeReplacementTests.lua`, `Shared/Tests/Probes/Review017LifecycleProbe.lua`, and review 017 resolution (2026-10-05). Numeric damage aggregation and broader native event/side/version conformance remain unverified; these measurements do not enable production native replacement.
-
 ## Package environment exposes native backing handles on 1.159.0
 
 [verified 2026-10-13 · Nanos 1.159.0 · offline server]

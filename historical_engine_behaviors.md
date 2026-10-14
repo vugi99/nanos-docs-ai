@@ -34,16 +34,19 @@ For currently active engine behaviors, consult **[`verified_engine_behaviors.md`
   - `Class.Inherit(name)` registers classes in the engine and writes `_G[name]`. `GetParentClass()` returns `nil` for native roots and the parent class table for subclasses. There is no `_G.__inherited_classes` registry.
 - **Evidence**: [`001-native-discovery-runtime.log`](../Packages/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log) and [`engine_class_discovery_and_deprecations.md`](engine_class_discovery_and_deprecations.md).
 
-### Package environment inspection via registry
-[historical · verified 2026-10-05 · Nanos 1.157.1]
+### Consumer unload boundaries and native instance lookup via registry
+[historical · verified 2026-10-05 · Nanos 1.157.1 · Server and Client]
 
+- **Status**: Obsolete / Superseded.
 - **Previous behavior**:
-  - `debug.getregistry().environments` exposed loaded package environment tables with bound `Package` APIs and `Package_I` userdata instances.
-  - Calling a consumer environment's `Package.Subscribe("Unload", handler)` from another package (e.g., `events`) allowed observing that consumer's independent reload while the observer remained loaded.
-  - `Package_I:GetName()` identified the package without requiring legacy compatibility wrappers.
-- **Why no longer useful**: `debug.getregistry()` is restricted by default in 1.159.0+. Packages can no longer access other packages' private environments through the debug registry.
-- **Modern replacement**: Modern Nanos World exports package environments cooperatively (e.g. `Package.Export(...)` / global package tables) and dispatches engine lifecycle events (`PackageLoad`, `PackageUnload`) via standard subscriptions.
-- **Evidence**: `Packages/events/Shared/Tests/Integration/NativeAdapters/LiveNativeReplacementTests.lua` and `Review017LifecycleProbe.lua`.
+  - `debug.getregistry().environments` exposed loaded package environments with bound `Package` APIs and `Package_I` userdata instances.
+  - Calling a consumer environment's `Package.Subscribe("Unload", handler)` from an observing package (e.g. `events`) allowed observing that consumer's independent reload while the observer remained loaded. `Package_I:GetName()` identified the package without requiring a legacy compatibility wrapper.
+  - Native Trigger instances are userdata with an opaque metatable; Trigger's raw `__custom_function` table accepted owned Lua overrides of instance `Subscribe`, `Unsubscribe`, and `CallEvent` (restoring prior raw fields restored native lookup). Original Trigger `ValueChange` controls (`SetValue`) notified static then instance listeners on both sides. Original static `Destroy` subscription received real destruction notifications and released VEvents proxy instance hosts, while synthetic `CallEvent("Destroy")` did not destroy entities.
+- **Why no longer useful**:
+  - `debug.getregistry()` is restricted by default in 1.159.0+. Accessing the consumer package would require the package to supply it directly or access the target package's `_ENV`.
+  - The cross-package unload/reload observation use case was replaced by the official native `Server.Subscribe("PackageUnload", ...)` / `Server.Subscribe("PackageLoad", ...)` (and corresponding `Client` events) lifecycle events.
+- **Evidence**: `Packages/events/Shared/Tests/Integration/NativeAdapters/LiveNativeReplacementTests.lua`, `Shared/Tests/Probes/Review017LifecycleProbe.lua`, and review 017 resolution (2026-10-05).
+
 
 ---
 
