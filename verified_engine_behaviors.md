@@ -38,6 +38,10 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 - [verified 2026-10-14 · Nanos 1.159.0] On a native client, a consumer's package main chunk executed before its native `PackageLoad` event. During that entry, `Client.GetPackages()` omitted the package and `Client.IsPackageLoaded(name)` returned false even though `Package.GetName()` identified the executing consumer; the later `PackageLoad` event included it in the snapshot and returned true. The server probe also confirmed the callback-to-event unload ordering on the same build. A live package main chunk and the later native event are therefore distinct lifecycle stages. Evidence: VClass task 034, `034-native-reload-client.log` and `034-native-reload-server.log` under `Packages/vclass/.agents/NAT/evidence/plans/`.
 
+## Package lifecycle on Nanos 1.160.0
+
+- [verified 2026-10-15 · Nanos 1.160.0] After `Server.UnloadPackage("nclasses")` and `Server.LoadPackage("nclasses")`, the server and one connected Windows client both received the native unload/load lifecycle events and initialized a fresh NClasses API in a distinct package environment. The replacement accepted native inherited-class registrations on both sides while the retired API remained inactive. This confirms the BR-004 connected-client load fix on this runtime path. Evidence: [`010-native-unload-load.log`](../Packages/nclasses/.agents/NAT/evidence/plans/010-native-unload-load.log), [`010-replacement-check-server.log`](../Packages/nclasses/.agents/NAT/evidence/plans/010-replacement-check-server.log), and [`010-replacement-check-client.log`](../Packages/nclasses/.agents/NAT/evidence/plans/010-replacement-check-client.log).
+
 ---
 
 ## 1. Package loading
