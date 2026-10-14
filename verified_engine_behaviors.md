@@ -434,6 +434,7 @@ Evidence: [Collider task 062 1.159.0 server runtime capture](../Packages/collide
 - A preexisting Prop remained visible to a later `Prop.GetPairs()` scan. The parent scan contained three Props while the child scan contained one; code that unions these enumerations must deduplicate instance identity.
 - This directly verifies only Prop and a runtime-created Prop child. It is not a per-class guarantee for every native entity type.
 - Probe evidence: [`001-membership-events.log`](../Packages/vdimension/.agents/NAT/evidence/plans/001-membership-events.log), [`001-native-discovery-runtime.log`](../Packages/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
+- [verified 2026-10-14 · Nanos 1.159.0 · offline server] A repeated Prop/child sample after NClasses initialization produced three unique instances and one duplicate across parent and child `GetPairs()` results; exact object identity is required when merging these results. The probe also observed Spawn, DimensionChange and Destroy on the inherited Prop child. This remains a Prop hierarchy sample, not a guarantee for every native class. Evidence: [`014-green-server.log`](../Packages/vdimension/.agents/NAT/evidence/plans/014-green-server.log).
 
 ### Player disconnect ordering preserves a readable Player during Destroy
 [verified 2026-10-11 · Nanos 1.158.2 · offline server with one managed client]
