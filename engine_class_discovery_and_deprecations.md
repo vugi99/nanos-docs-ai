@@ -9,9 +9,14 @@ This document details empirically verified mechanisms for dynamically discoverin
 
 ---
 
-## 1. Dynamic Class Discovery via Lua Registry
+## 1. Dynamic Class Discovery via Lua Registry (Historical)
 
-Rather than hardcoding lists of Nanos World native classes, packages and tooling can inspect the Lua debug registry at runtime.
+> [!WARNING]
+> **Historical Mechanism**: In Nanos World 1.159.0+, `debug.getregistry()` is restricted by default and raises an error under default security restrictions. This registry-based discovery mechanism is archived in **[`historical_engine_behaviors.md`](historical_engine_behaviors.md)**.
+> For modern Nanos World versions, discover classes dynamically by scanning `_G` with `next`/`rawget` iteration as documented in **[`verified_engine_behaviors.md`](verified_engine_behaviors.md#native-class-discovery-and-inherited-class-lifecycle-on-11590)**.
+
+Rather than hardcoding lists of Nanos World native classes, older packages and tooling inspected the Lua debug registry at runtime.
+
 
 ### Registry Tables
 The Lua registry (`debug.getregistry()`) exposes two primary tables for class discovery:

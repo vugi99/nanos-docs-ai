@@ -13,10 +13,12 @@ Below is a map of the repository's main files and directories to help you find i
 * **Root Reference Files**
   * `[Context.md](Context.md)`: Core architectural overview, server-client boundaries, and remote events model.
   * `[verified_engine_behaviors.md](verified_engine_behaviors.md)`: **Empirically verified engine behaviors** (with provenance markers and the current Nanos version) — read this before planning features that rely on `Package`/`File`/`Events`/client-lifecycle behavior.
+  * `[historical_engine_behaviors.md](historical_engine_behaviors.md)`: **Historical engine behaviors & resolved bugs** — archived records of obsolete mechanisms (e.g. `debug.getregistry()` class and environment discovery) and fixed bugs (e.g. `Server.LoadPackage` client distribution and `Class.Inherit` parameter reporting fixed in 1.160.0).
   * `[nanos_configuration_files.md](nanos_configuration_files.md)`: Guide to server (`Config.toml`), package (`Package.toml`), and asset (`Assets.toml`) configuration files.
   * `[running_and_debugging.md](running_and_debugging.md)`: Standalone headless server execution, command-line overrides, and direct log paths (for standalone use when NOT using `nanos-middleware`; when using middleware, refer to `nanos-middleware/AGENTS.md` instead).
   * `[file_access_and_package_downloads.md](file_access_and_package_downloads.md)`: What the game downloads to clients, `File` class sandbox/whitelist, `Package.GetFiles`/`Package.LoadFile` behavior (current-package-only enumeration; `LoadFile` raises on missing files), and the `--enable_unsafe_libs` policy.
-  * `[engine_class_discovery_and_deprecations.md](engine_class_discovery_and_deprecations.md)`: Dynamic class discovery via the Lua debug registry (`debug.getregistry().classes`, `inherited_classes`), naming suffixes (`_S`/`_I`), raw inspection without metamethod triggers, and safe detection of deprecated class aliases (`Vehicle`, etc.).
+  * `[engine_class_discovery_and_deprecations.md](engine_class_discovery_and_deprecations.md)`: Class structure, raw inspection without metamethod triggers, safe detection of deprecated class aliases (`Vehicle`, etc.), and historical registry discovery (`debug.getregistry()`).
+
 
 * **`[architecture/](architecture/)`**: Deeper structural details.
   * `[architecture/client_server_communication.md](architecture/client_server_communication.md)`: High-level spec detailing the network boundary, remote events, and WebUI CEF bridge.

@@ -10,6 +10,9 @@ Each fact carries a provenance marker:
 > [!IMPORTANT]
 > Nanos World is in **closed alpha** and moves fast. These facts may become obsolete within months. Always re-verify a fact against the current engine version before relying on it.
 
+> [!NOTE]
+> For historical behaviors that have been superseded or bugs fixed in recent engine versions (such as `debug.getregistry()` access, `Server.LoadPackage` client distribution fixed in 1.160.0, or `Class.Inherit` parameter reporting fixed in 1.160.0), see **[`historical_engine_behaviors.md`](historical_engine_behaviors.md)**.
+
 ## Getting the current Nanos World version
 
 Start the server and read the startup line in the server log:
@@ -357,17 +360,17 @@ Canonical-path follow-up: a separate lowercase `Client/UI/index.html` fixture co
 Evidence: live server probes and `Packages/vnetworking/Server/Tests/CodecParityTests.lua` native precision/method cases; benchmark native/VNet fixture preflights and real-client suite on 2026-10-02.
 
 
-## Dynamic class discovery & deprecated class aliases
+## Class structure, safe inspection & deprecated class aliases
 
-[verified 2026-10-04 · Nanos 1.157.1]
+[verified 2026-10-04 · Nanos 1.157.1 / updated 1.159.0]
 
-Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_discovery_and_deprecations.md).
+Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_discovery_and_deprecations.md) (and [historical_engine_behaviors.md](historical_engine_behaviors.md) for obsolete registry-based discovery).
 
-- **Registry tables**: `debug.getregistry().classes` exposes active native engine classes (with internal `_S` singleton / `_I` instantiable suffixes; strip `_[SI]$` to map to canonical `_G` names); `debug.getregistry().inherited_classes` exposes runtime inherited classes created via `Class.Inherit()`.
-- **Registry shape on 1.158.2**: the server registry had numeric keys and class-table values with raw `__name` matching server globals. Do not require string keys ending in `_S` or `_I`; inspect values and verify the current engine's shape. [verified 2026-10-11 · Nanos 1.158.2; evidence](../Packages/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
-- **Deprecated class aliases**: Deprecated classes (`Vehicle`, `TextRenderAlignCamera`, `TextRenderBevelType`, `WebUIVisibility`) are empty tables in `_G` that do NOT appear in `debug.getregistry().classes`. Their metatable has an `__index` function from `"Lua Global Shared Library"` which triggers `Warning: '[ClassName]' is deprecated and should not be used anymore.` whenever any field is accessed.
+- **Deprecated class aliases**: Deprecated classes (`Vehicle`, `TextRenderAlignCamera`, `TextRenderBevelType`, `WebUIVisibility`) are empty tables in `_G`. Their metatable has an `__index` function from `"Lua Global Shared Library"` which triggers `Warning: '[ClassName]' is deprecated and should not be used anymore.` whenever any field is accessed.
 - **Safe raw access**: Checking table properties on unverified tables must use `rawget(tbl, key)` (e.g. `rawget(tbl, "_is_nanos_mock")`) to avoid triggering `__index`.
 - **Safe class dumping**: Raw iteration via `next(tbl, key)` allows reading keys on native classes without triggering metamethods (`__index` or `__pairs`).
+- **Dynamic discovery**: Native classes and runtime inherited classes are discovered via direct `_G` iteration (see [Native class discovery and inherited class lifecycle on 1.159.0](#native-class-discovery-and-inherited-class-lifecycle-on-11590)). Older discovery using `debug.getregistry().classes` and `debug.getregistry().inherited_classes` is obsolete due to registry restrictions in 1.159.0+ (see [`historical_engine_behaviors.md`](historical_engine_behaviors.md)).
+
 
 ## Local event argument delivery and inherited-class registration
 
@@ -388,7 +391,7 @@ Detailed reference: [engine_class_discovery_and_deprecations.md](engine_class_di
 
 [verified 2026-10-05 · Nanos 1.157.1 · Server and Client]
 
-- `debug.getregistry().environments` exposes package environments with bound `Package` APIs and `Package_I` instances. Calling a consumer environment’s `Package.Subscribe("Unload", handler)` from events observes that actual consumer’s independent reload while events stays loaded. `Package_I:GetName()` identifies the package without a legacy compatibility wrapper. Remove owned hooks when events unloads; callbacks must become inert after events teardown.
+- Calling a consumer package’s `Package.Subscribe("Unload", handler)` observes that actual consumer’s independent reload while the observing package stays loaded. Remove owned hooks when the consumer unloads; callbacks must become inert after teardown. (Earlier probing accessed consumer environments via `debug.getregistry().environments`, which is obsolete and restricted on 1.159.0+; see [`historical_engine_behaviors.md`](historical_engine_behaviors.md)).
 - Native Trigger instances are userdata; their visible metatable is opaque. Trigger’s raw `__custom_function` table accepts owned Lua overrides of instance `Subscribe`, `Unsubscribe` and `CallEvent`. Restoring the prior raw fields restores native lookup. Do not infer a general writable userdata metatable or class-independent layout from this result.
 - Original Trigger `ValueChange` controls (`SetValue`) notified static then instance listeners on both sides. VEvents’ instance-first ordering is an intentional difference, not native parity. Original Trigger `Spawn` listeners registered before experimental replacement continued receiving notifications during replacement and after restoration; there is no migration into VEvents ownership.
 - Original static `Destroy` subscription receives real destruction notifications and can release VEvents proxy instance hosts. Synthetic `CallEvent("Destroy")` does not destroy an entity. Existing and future Trigger inherited classes exposed by `__inherited_classes`/`ClassRegister` acquired the current parent lease set in live two-owner tests.
@@ -454,8 +457,8 @@ Evidence: [Collider task 062 1.159.0 server runtime capture](../Packages/collide
 ### Dimension-capable native class discovery is broader than documented support
 [verified 2026-10-11 · Nanos 1.158.2 · server realm]
 
-- Raw inspection of `debug.getregistry().classes` found 34 class tables matching their same-named server globals. Eighteen exposed both `GetDimension` and `SetDimension`; all eighteen also exposed callable `GetPairs` and completed an enumeration.
-- Seventeen of those classes have an official entity/actor API contract and are retained as supported candidates. `CharacterGASP` exposed the methods at runtime but lacked an official class API contract, so it was excluded. `Vehicle` was not a registry root; `VehicleWheeled` and `VehicleWater` were.
+- Raw inspection of native class tables in `_G` found 34 class tables matching server globals. Eighteen exposed both `GetDimension` and `SetDimension`; all eighteen also exposed callable `GetPairs` and completed an enumeration. (Historically discovered via `debug.getregistry().classes` on 1.158.2; see [`historical_engine_behaviors.md`](historical_engine_behaviors.md)).
+- Seventeen of those classes have an official entity/actor API contract and are retained as supported candidates. `CharacterGASP` exposed the methods at runtime but lacked an official class API contract, so it was excluded. `Vehicle` was not an instantiable native class root; `VehicleWheeled` and `VehicleWater` were.
 - These are discovery and enumeration observations. Only Prop event delivery and real Player lifecycle events were directly exercised in this spike; other classes still need event/cascade acceptance coverage.
 - Probe evidence: [`001-class-coverage.csv`](../Packages/vdimension/.agents/NAT/evidence/plans/001-class-coverage.csv), [`001-native-discovery-runtime.log`](../Packages/vdimension/.agents/NAT/evidence/plans/001-native-discovery-runtime.log).
 
@@ -504,18 +507,8 @@ Detailed classifier decision and raw captures: [nclasses Task 001](../Packages/n
 - **Utility classes are structurally identical to static classes**: `JSON` and `TOML` carry the same scaffold and the same shared `__index` C function as `Server`/`Events` (identical `__function` table size); structural discovery cannot exclude them without a maintained catalog.
 - **Side separation is structural**: `_G.Server` exists only on the server (24 entity and 10 static classes found) and `_G.Client` only on the client (32 entity and 21 static classes found); `World` is a 1.159.0 static class absent from the local API snapshot.
 - **Inherited classes are globals with the native scaffold**: `Class.Inherit(name)` registers the class in the engine *and* writes `_G[name]`, even when the declaring package keeps it in a private `_ENV` local. `GetParentClass()` returns `nil` on native roots and the parent table by identity on subclasses, which separates the inherited category. There is no global inherited-class registry (`_G.__inherited_classes` is `nil`).
-- **`GetInheritedClasses(true)` is recursive** and returns descendants deepest-first; `(false)` returns direct children only. Both are dot-call statics bound to the class (`Prop.GetInheritedClasses(true)`); `Prop.Inherit(name, custom_values)` also takes no explicit `self`, and passing one raises `Invalid params when creating Inherited Class. Expected 'table' in the 2nd parameter.`
+- **`GetInheritedClasses(true)` is recursive** and returns descendants deepest-first; `(false)` returns direct children only. Both are dot-call statics bound to the class (`Prop.GetInheritedClasses(true)`); `Prop.Inherit(name, custom_values)` is also a dot-call static taking no explicit `self` (`Prop.Inherit("Child")`). (A pre-1.160.0 bug where passing explicit `self` falsely reported an error in the 2nd parameter was fixed in Nanos 1.160.0; see [historical_engine_behaviors.md](historical_engine_behaviors.md)).
 - **Ancestor `ClassRegister` delivery covers two-level chains**: a listener on the root received both the child and the immediately created grandchild with no `_G` rescan. A listener installed on both the root and the intermediate class receives the same registration twice, so consumers must deduplicate by class-table identity. `Unsubscribe("ClassRegister", callback)` removes exactly the callback returned by `Subscribe`.
 - **Package unload retains inherited classes**: `Server.UnloadPackage(name)` (deferred, emits `PackageUnload`) leaves the class table, its `__id` and its `_G` global alive, and `GetInheritedClasses(true)` still lists it. `Class.Inherit` with a name owned by another environment raises `There is already an inherited class with the name '<name>'!`, while the owning environment receives the existing table again. `package reload all` restarts the Lua VM, clears the class globals and lets the same name be registered again.
 - **No `Server.Log`**: on 1.159.0 logging goes through `Console.Log`/`Warn`/`Error`/`Debug`; `Server.Log` does not exist.
 
-## Native package load misses connected-client execution and stalls remote delivery
-
-`[verified 2026-10-14 · Nanos 1.159.0]`
-
-- An offline server with only middleware and two dependency-free probe scripts reproduced this sequence twice with one connected Windows native light client: `Server.UnloadPackage(target)` returned true and the client emitted PackageUnload and reported `Client.IsPackageLoaded(target) == false`; a later `Server.LoadPackage(target)` returned true and executed shared/server code, but the connected client stayed unloaded without executing target shared/client code or emitting PackageLoad. Independent client-to-server observer status and middleware heartbeats continued.
-- Server-to-client ping delivery and a middleware client Lua diagnostic failed to reply during this state. `Server.ReloadPackage(target)` returned true and restored target shared/client execution, client PackageLoad, client loaded state, generation pulses and fresh ping/middleware replies. An earlier ping replied only after reload, establishing delayed delivery without identifying the internal queue or root cause.
-- The load boolean does not certify connected-client completion. The documented unload/reload booleans report that the server found the package; their actual lifecycle is deferred. Observe server/client lifecycle and execution independently. No separate own Package Reload event is documented; reload is observed as unload/load.
-- Scope: two cycles, one client, 1.159.0. Other versions, late joins and arbitrary first-time dynamic loading were not tested. Reload is an observed recovery for this target, not a general loading guarantee.
-
-Evidence: [BR-004 isolation report](../Packages/spike-br004-lifecycle/.agents/NAT/research/2026-10-14-br004-isolation.md), [server capture](../Packages/spike-br004-lifecycle/.agents/NAT/evidence/research/br004-server.log), [client capture](../Packages/spike-br004-lifecycle/.agents/NAT/evidence/research/br004-client.log), and [source/config index](../Packages/spike-br004-lifecycle/.agents/NAT/evidence/research/INDEX.md).
