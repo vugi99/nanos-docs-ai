@@ -33,6 +33,8 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 
 - [verified 2026-10-13 · Nanos 1.159.0] On an offline server and two native Windows clients, the target's exported `_ENV` and correctly owned `Package.GetName()` were already available inside the native `PackageLoad` callback. Inside `PackageUnload`, native `IsPackageLoaded(name)` still returned true and the previous export remained visible. Treat the unload notification as authoritative for invalidation until a subsequent load; checking native membership alone inside that callback admits stale state. A native target reload produced a different environment identity in both realms. Evidence: Collider task 062, `062-native-after-results.json` and `062-native-after-runtime.log` under `Packages/collider/.agents/NAT/evidence/plans/`.
 
+- [verified 2026-10-14 · Nanos 1.159.0] On a native client, a consumer's package main chunk executed before its native `PackageLoad` event. During that entry, `Client.GetPackages()` omitted the package and `Client.IsPackageLoaded(name)` returned false even though `Package.GetName()` identified the executing consumer; the later `PackageLoad` event included it in the snapshot and returned true. The server probe also confirmed the callback-to-event unload ordering on the same build. A live package main chunk and the later native event are therefore distinct lifecycle stages. Evidence: VClass task 034, `034-native-reload-client.log` and `034-native-reload-server.log` under `Packages/vclass/.agents/NAT/evidence/plans/`.
+
 ---
 
 ## 1. Package loading
