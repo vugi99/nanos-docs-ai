@@ -74,6 +74,13 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 - Consequence for sandbox execution (e.g. collider running another package's test file): when collider loads `clogs-bridge/Client/Tests/X.lua` and runs it in its sandbox, a relative `Package.Require("TestHelpers.lua")` inside X.lua resolves against **collider** (the loader), not clogs-bridge, and fails. Use the fully-qualified `Package.Require("clogs-bridge/Client/Tests/TestHelpers.lua")`.
 - Verified on the client: `Package.LoadFile("clogs-bridge/Client/Tests/TestHelpers.lua")` succeeds, while `Package.LoadFile("Client/Tests/TestHelpers.lua")` raises `File 'Client/Tests/TestHelpers.lua' not found!` and lists search paths under the **executing** package's directories (not clogs-bridge's) — e.g. `Saved/Packages///Client/Tests/TestHelpers.lua`, `/Client/Client/...`, `/Shared/Client/...`.
 
+### `Package.Require` caches per requiring package and returns only the first value
+[verified 2026-10-16 · Nanos 1.160.1]
+
+- The module cache belongs to the **requiring** package. Requiring `collider-external/Shared/Config.lua` from a collider-scope chunk and `Shared/Config.lua` from a collider-external-scope chunk (`lua_run` with `package: "collider-external"`) returned different table addresses in one server process; inside collider-external, both spellings returned the same address. Loading another package's runtime module therefore creates a second copy in the loader's cache instead of sharing the target package's instance. Evidence: [Task 056 cache ownership probe](../Packages/collider/.agents/NAT/evidence/plans/056-native-cache-server.log).
+- `Package.Require` returns **one** value. A module whose body is `return "val1", "val2", 123` yields `n=1` from `table.pack(Package.Require(path))`, on a cold load and on a cache hit. Multi-return modules must be loaded with `Package.LoadFile` and executed explicitly if the extra values are needed.
+- The cached instance is also what a package's own internals receive: for modules of the calling package, `Package.Require("collider/Shared/Mocking.lua")`, the package-scoped `Package.Require("Shared/Mocking.lua")` and the instance stored at package load time were `rawequal` on server and client.
+
 ### `Package.Subscribe("Unload")` and `package reload` Lifecycle Pattern
 [verified 2026-10-06 · Nanos 1.157.1]
 
@@ -508,3 +515,95 @@ Detailed classifier decision and raw captures: [nclasses Task 001](../Packages/n
 - **Package unload retains inherited classes**: `Server.UnloadPackage(name)` (deferred, emits `PackageUnload`) leaves the class table, its `__id` and its `_G` global alive, and `GetInheritedClasses(true)` still lists it. `Class.Inherit` with a name owned by another environment raises `There is already an inherited class with the name '<name>'!`, while the owning environment receives the existing table again. `package reload all` restarts the Lua VM, clears the class globals and lets the same name be registered again.
 - **No `Server.Log`**: on 1.159.0 logging goes through `Console.Log`/`Warn`/`Error`/`Debug`; `Server.Log` does not exist.
 
+
+---
+
+## Client Steam authentication on 1.160.1 (managed light clients)
+
+[verified 2026-10-16 · Nanos 1.160.1 · offline server + managed Windows light clients]
+
+- **Each client instance needs a Steam Web API auth ticket.** After many client
+  launches in one session (and several force-stopped clients) the client starts,
+  stays alive and never joins; its own log
+  (`%LOCALAPPDATA%\NanosWorld\Saved\Logs\NanosWorldCore.log`) records
+  `FATAL  Failed to get Steam Auth Ticket for Web API! Too many Steam auth tickets
+  may be pending`, while the server side shows no connection attempt at all
+  (`connections_total: 0`) and remains ready and listening.
+- **Recovery is operator-side**: restarting the Steam client clears the pending
+  ticket pool; no server/client setting changes the outcome. Reduce the number of
+  launches (reuse one client per session) and avoid force-stopping clients, which
+  leaks their tickets.
+- **Both sides must run the same Steam app context.** The server warns
+  `Running as nanos world Playtest (Playtest App ID). Only players who launch the
+  Playtest can join.` when launched without `--steam_app "game"`, so a base-game
+  client cannot join a Playtest server even when Steam authentication succeeds.
+
+---
+
+## VConfig client hydration on join and reload on 1.160.1
+
+[verified 2026-10-16 · Nanos 1.160.1 · offline server + one real native client]
+
+- **Join-synchronized values arrive without a `Client.ValueChange` event.** Values
+  that were synchronized globally before a client joins are present in that
+  client's store (`Client.GetValue` returns them, keys and revision observed as 26
+  keys / rev 4) but no `Client.ValueChange` fires for the joining client, so a
+  hydration pipeline built only on `ValueChange` reports the state as missing.
+  Enumerate `Client.GetAllValuesKeys()` after load (bounded window) and on
+  `SpawnLocalPlayer` instead.
+- **Reload re-hydration**: after a package reload the same enumeration over a
+  bounded post-load window restores the client snapshot without a `ValueChange`
+  delivery.
+
+---
+
+## Probe and file-API limits on 1.160.1
+
+[verified 2026-10-16 · Nanos 1.160.1 · managed sessions, server and client realms]
+
+- **`lua_run` probes cannot see package exports.** A nil
+  `_G["_<package>_ENV"]` read from a console `lua_run` chunk is not evidence that a
+  package failed to export an environment: the console evaluation scope does not
+  reach package environments (observed for `events-fixture-alpha` and the collider
+  reload fixtures while `collider`/`collider-external` read back correctly). Verify
+  exports from inside Collider tests or package code instead.
+- **The `File` API is read-only in 1.160.1.** There is no `File.Write`/`File.Read`
+  for sandboxed package code; fixture data must ship as package files
+  (`LoadFile`/`Package.LoadFile`) rather than be written at runtime.
+- **Client reload readiness is a stability timer.** After a package reload the
+  client's ready acknowledgement requires a stable state entry for one 100 ms
+  window; if the state table entry is replaced within that window the ack is
+  withheld and a `--reload` test run fails in phase `ready` even though the package
+  reloaded (server generation advanced and the package loaded). Treat a missing ack
+  as an ack-path defect, not as a failed reload.
+
+---
+
+## Server clock and unload-surviving native values on 1.160.1
+
+[verified 2026-10-16 · Nanos 1.160.1 · managed sessions with a live client]
+
+- **`Server.GetTime()` is an epoch clock in milliseconds.** Code that treated it as
+  seconds produced durations 1000× too large (`Result.Timing.DurationMs` in VConfig
+  was measured against it and corrected).
+- **Server-only native values survive a package unload/load cycle.** After
+  `Server.UnloadPackage(name)` / `Server.LoadPackage(name)` the unloaded package's
+  server-side native values were still present for a client (observed as an unload
+  tombstone at revision 2→3, then generation 2 with the durable override), which is
+  why VConfig persists a server-only watermark to fence stale owners after reload.
+
+---
+
+## Package file API details on 1.160.1
+
+[verified 2026-10-16 · Nanos 1.160.1 · Collider sandbox and managed sessions]
+
+- **`Package.LoadFile` raises for an absent path** — it never returns `nil`, so a
+  caller that only checks the return value never sees the failure; wrap it.
+- **`Package.GetFiles` reflects the loaded package copy, not the disk copy.** After
+  a client-side file is added on disk, the listing still omits it until the package
+  is reloaded, which is what makes a "stale client copy" detectable from inside the
+  runtime.
+- **The mock-aware `type()` wrapper can execute a candidate `__eq`.** Capturing the
+  engine `type` at load time (rather than calling `type()` during diagnostics)
+  avoids running user metamethods from inside failure reporting.
