@@ -343,6 +343,7 @@ Use the `Server Version` value (`1.151.2`) in provenance markers. (The package `
 - [verified 2026-10-07 · Nanos 1.157.1 · Client] Native entities expose `IsA`, and its argument must be a native class table. A prior probe passed the string `"Entity"` and raised; that result did not show the method was unavailable. `Client.GetLocalPlayer():IsA(Character)` is callable and returns `false`: native Player is an Entity, but it is not a Character. `IsValid`, `GetID` and `GetClass` are also available. Destroyed instances report `IsValid() == false`, raise on `GetID`, and an old ID lookup may still return an entity, so validity must be checked before identity.
 - Live evidence: `Packages/vnetworking/Shared/Tests/Probes/ResolverIdentityProbe.lua` on both realms (server `StaticMesh` and `Prop.Inherit` instance, client `Player`), retained in that package's `.agents/NAT/evidence/plans/013-native-*.log`.
 - Current client class check: [VClass native group client result](../Packages/vclass/.agents/NAT/evidence/plans/015-native-group-client-green.json).
+- [verified 2026-10-17 · Nanos 1.160.1 · server] A native entity handle can raise on ordinary indexing after it is destroyed, so the validity **field read** itself needs a guard, not only `GetID`: the conformance matrix's `destroyed_default` row kept `lua_type=userdata` but inspection raised `This entity has been destroyed and cannot be used.`, and a readiness regression that simulated an inaccessible player handle with an `__index` that raises failed with `destroyed entity` in the `index` metamethod. The assets-manager guard was changed to `pcall` the field read (`value.IsValid`) before deciding validity. Guard the whole probe with `pcall`; a nil check is not sufficient. Evidence: [011-native-server.log](../Packages/assets-manager/.agents/NAT/evidence/plans/011-native-server.log) (destroyed row), [011-red.log](../Packages/assets-manager/.agents/NAT/evidence/plans/011-red.log) (unguarded regression failure), [011-verification.md](../Packages/assets-manager/.agents/NAT/evidence/plans/011-verification.md) (correction note).
 
 ## Re-verification procedure
 
@@ -537,6 +538,26 @@ Detailed classifier decision and raw captures: [nclasses Task 001](../Packages/n
   `Running as nanos world Playtest (Playtest App ID). Only players who launch the
   Playtest can join.` when launched without `--steam_app "game"`, so a base-game
   client cannot join a Playtest server even when Steam authentication succeeds.
+- **Offline client mode fails with Steam peer-certificate `4003`.** [verified 2026-10-17 · Nanos 1.160.1]
+  Managed light clients launched with `offline: true` (the manager option, or the
+  equivalently measured `-offline` argument) did not complete the connection:
+  `start_clients` timed out waiting for `client_ready` and the server log recorded
+  `has disconnected (before completely connected). Reason: 4003 (Closed by Peer -
+  Bad cert: CA key 13151444190962006299 is not known to us)`. Retries reproduced
+  the same disconnect (two attempts in each of the alpha and beta seats, three
+  fresh launches in the BR-006 control). An otherwise identical online light client
+  connected and answered an authenticated `client_lua_run` (`CLIENT_REPAIR_OK` in
+  the controlled repair session; the beta seat's later online client also passed
+  its readiness round trip). Offline-launch client logs were empty (0 bytes), so
+  the failure is observable from the server/session log, not the client log.
+  Launch online and retry once on a transient instead of using offline mode for
+  Steam Web API auth-ticket avoidance. Evidence:
+  [BR-006](../feedback/bugs/BR-006-offline-light-client-fails-to-connect-with-steam-4003.md),
+  alpha [001-native-client.log](../Packages/vclass-fixture-alpha/.agents/NAT/evidence/plans/001-native-client.log),
+  beta [001-client-offline-4003.log](../Packages/vclass-fixture-beta/.agents/NAT/evidence/plans/001-client-offline-4003.log)
+  and [001-client-offline-attempt-1.json](../Packages/vclass-fixture-beta/.agents/NAT/evidence/plans/001-client-offline-attempt-1.json);
+  online control [signals.json](../nanos-agents-output/parallel-fifth-run/receipts/client-repair/signals.json)
+  and [roundtrip.json](../nanos-agents-output/parallel-fifth-run/receipts/client-repair/roundtrip.json).
 
 ---
 
@@ -607,3 +628,100 @@ Detailed classifier decision and raw captures: [nclasses Task 001](../Packages/n
 - **The mock-aware `type()` wrapper can execute a candidate `__eq`.** Capturing the
   engine `type` at load time (rather than calling `type()` during diagnostics)
   avoids running user metamethods from inside failure reporting.
+
+---
+
+## Asset metadata, precache and constructor authority on 1.160.1
+
+[verified 2026-10-17 · Nanos 1.160.1 · offline dedicated server and online light clients]
+
+- **`Assets.GetAssetPath` returns `""` for missing, wrong-category and
+  unknown-pack references.** A valid reference
+  (`nanos-world::SM_Cube` with `AssetType.StaticMesh`) resolved to
+  `/Game/NanosWorld/Props/BasicShapes/SM_Cube`; a missing key
+  (`nanos-world::W5MissingAssetProbe`), the same key with the wrong category
+  (`AssetType.Sound`) and an unknown pack (`w5-absent-pack::X`) all returned `""`
+  (type `string`), not `nil`, and none raised. The empty string is therefore the
+  measured unavailability sentinel: treat only a nonempty string as available and
+  do not infer the failure kind from the return value. Evidence:
+  [002-native-server.log](../Packages/assets-manager/.agents/NAT/evidence/plans/002-native-server.log),
+  [002-verification.md](../Packages/assets-manager/.agents/NAT/evidence/plans/002-verification.md),
+  and the repeated matrix in [011-native-server.log](../Packages/assets-manager/.agents/NAT/evidence/plans/011-native-server.log).
+
+- **`Assets.Precache` is server-authority only and does not validate its input.**
+  On a client the call raises
+  `Error on calling method 'Assets.Precache()': This method is server-side only!`;
+  `AssetManager.GetPrecacheStatus()` then reports `supported=false`,
+  `server_managed=true`, `submissions=0` and `side=client`. On the server,
+  `pcall(Assets.Precache, ...)` returned `ok=true, err=nil` for a valid reference,
+  a missing reference and a wrong-category reference. The engine logged
+  `ERROR Asset '...' of type '...' not found in ... Asset Pack!` for the latter two,
+  but the Lua call still succeeded, so its return is not a validation result.
+  Validate with `Assets.GetAssetPath` (and a loaded-pack check) before submitting;
+  do not expect a synchronous confirmation, a completion event or client
+  readiness. Evidence:
+  [010-native-server.log](../Packages/assets-manager/.agents/NAT/evidence/plans/010-native-server.log),
+  [010-native-client.log](../Packages/assets-manager/.agents/NAT/evidence/plans/010-native-client.log),
+  [010-verification.md](../Packages/assets-manager/.agents/NAT/evidence/plans/010-verification.md).
+
+- **Constructor authority is side-specific.** The server realm has no `Sound`
+  global (the server matrix's `sound_on_server` entry failed with `attempt to call
+  a nil value`), while both online clients had a `Sound` class table and
+  successfully constructed and played `nanos-world::A_12Gauge_Shot`
+  (`IsPlaying()=true`). Conversely, the client has a `Character` class table but
+  cannot instantiate it: `Character(...)` raised `You cannot instantiate this
+  Entity!` on both clients, while the same constructor succeeded on the server.
+  Branch constructor use by realm rather than assuming a shared class surface.
+  Evidence: [011-native-server.log](../Packages/assets-manager/.agents/NAT/evidence/plans/011-native-server.log),
+  [011-native-client.log](../Packages/assets-manager/.agents/NAT/evidence/plans/011-native-client.log),
+  [011-verification.md](../Packages/assets-manager/.agents/NAT/evidence/plans/011-verification.md).
+
+---
+
+## Package reload scope and package-owned globals on 1.160.1
+
+[verified 2026-10-17 · Nanos 1.160.1 · managed sessions, server and client]
+
+- **A package's own `_G` writes do not survive that package's reload.** A `_G`
+  generation counter written by `vclass-fixture-factory` while the package loaded
+  read back as `nil` after `package reload vclass-fixture-factory`; the package
+  environment is restored to its pre-load snapshot. Probe state that had to outlive
+  a single-package reload was written from a `lua_run` console chunk
+  (middleware-owned) and read back after two `package reload
+  vclass-fixture-alpha` boundaries and after `package reload vclass` plus
+  `package reload vclass-fixture-factory`; it stayed readable because it lived
+  outside the reloaded package, not because package globals persist. Put surviving
+  capture state in the console coordinator or in a package that is not reloaded.
+  Evidence:
+  [factory friction #2](../nanos-agents-output/parallel-fifth-run/vclass-fixture-factory-2026-10-17-tooling-friction.md),
+  [001-native-server.log](../Packages/vclass-fixture-factory/.agents/NAT/evidence/plans/001-native-server.log),
+  [001-native-server-probe.log](../Packages/vclass-fixture-factory/.agents/NAT/evidence/plans/001-native-server-probe.log),
+  [001-native-consumer-setup.lua](../Packages/vclass-fixture-factory/.agents/NAT/evidence/plans/001-native-consumer-setup.lua).
+
+- **Manager `reload_packages` is a full reload, not a changed-packages reload.**
+  Two captures show it. In the 033 session only `vclass` was editable, the reload
+  receipt's `file_changes.vclass` is empty, yet the server log shows
+  `package reload all` unloading and reloading every loaded package: `api-lib`,
+  `clogs-bridge`, `middleware`, `collider`, `collider-external`, `nclasses`,
+  `events`, the three events fixtures, `vnetworking`, `vnetworking-benchmark`,
+  `vclass`, the three vclass fixtures, `vperms`, `vconfig`, `table-benchmark` and
+  `default-blank-map`. In the factory seat, a `reload_packages` called for a
+  factory-only edit also reloaded `vclass`, `events`, every fixture and the world
+  packages. The manager receipt defines `reload_scope` as `package reload all`
+  restoring the configured startup set, and the beta verification states the
+  dispatch equivalence. Treat every `reload_packages` as a full process-state
+  restart when planning generations, readiness and registration. Evidence:
+  [w5vc033-reload-packages.json](../nanos-agents-output/parallel-fifth-run/receipts/w5vc033-reload-packages.json),
+  [033-server-consumer-unload.log](../Packages/vclass/.agents/NAT/evidence/plans/033-server-consumer-unload.log),
+  [beta 001-verification.md](../Packages/vclass-fixture-beta/.agents/NAT/evidence/plans/001-verification.md),
+  [factory friction #3](../nanos-agents-output/parallel-fifth-run/vclass-fixture-factory-2026-10-17-tooling-friction.md).
+
+- **A manager full reload resets framework generations and VClass class-ID
+  spaces.** The full `reload_packages` path was measured to reset framework
+  generations and VClass class-ID spaces, invalidating an identity design based on
+  class definition IDs; the workaround was to treat
+  `reload_packages` as a full reload and never key durable identity on
+  framework-level counters. This was measured for the manager's full reload
+  (`reload_packages`); a single-package `package reload <pkg>` was not separately
+  probed for class-ID stability here. Evidence:
+  [factory friction #3](../nanos-agents-output/parallel-fifth-run/vclass-fixture-factory-2026-10-17-tooling-friction.md).
