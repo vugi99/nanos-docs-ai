@@ -725,3 +725,46 @@ Detailed classifier decision and raw captures: [nclasses Task 001](../Packages/n
   (`reload_packages`); a single-package `package reload <pkg>` was not separately
   probed for class-ID stability here. Evidence:
   [factory friction #3](../nanos-agents-output/parallel-fifth-run/vclass-fixture-factory-2026-10-17-tooling-friction.md).
+
+## Native pickable interaction and automatic drops on 1.160.1
+
+- **Real player input raises `Character.Interact` then `BasePickable.Interact`,
+  and a `false` return gates the engine pickup before any ownership change.**
+  [verified 2026-10-18 · Nanos 1.160.1] With a full Windows client, a possessed
+  `Character`, a real `Melee` under the crosshair and one synthesized `E`
+  keypress, the server saw `Character.Interact` followed by
+  `Pickable.Interact`. When the `Pickable.Interact` handler returned `false`,
+  no `PickUp` event fired, `Character:GetPicked()` and `Pickable:GetHandler()`
+  stayed `nil`, and the actor stayed in place. With the handler returning
+  `true`, `Pickable.PickUp` and `Character.PickUp` fired and the engine attached
+  the actor. The engine interaction is a camera-ray test: a pickable at the
+  character's feet with a horizontal view raised neither `Character.Highlight`
+  nor `Interact`, while `ViewMode.TopDown` on the same actor raised both.
+  Evidence: Pickable Inventory task 009,
+  [transcript](../Packages/pickable-inventory-2/.agents/NAT/evidence/tasks/009-live-full-client-transcript.log),
+  [full-client verification](../Packages/pickable-inventory-2/.agents/NAT/evidence/tasks/009-full-client-verification.md).
+
+- **`Character.Drop` does not deliver `triggered_by_player`, and held pickables
+  cannot change network authority.** [verified 2026-10-18 · Nanos 1.160.1] On
+  the same build, `Character.Drop(self, object, triggered_by_player)` received
+  `nil` for player input, script drops and death drops, while
+  `Pickable.Drop(self, character, triggered_by_player)` reported `false` in the
+  same transitions. Calling `pickable:SetNetworkAuthority(player)` while the
+  pickable is attached or picked up is refused with `You can't override the
+  Network Authority for this entity as it isn't being Network Distributed (i.e.
+  if it's Attached, Grabbed, Picked Up, Possessed or Driven)`, so a held item
+  cannot produce an authority-change automatic drop through the API. A
+  possessed `Character` and its `Player` both survive `Character:SetHealth(0)`,
+  and the Player re-possessed a freshly spawned `Character` afterwards.
+  Evidence: Pickable Inventory task 009,
+  [transcript](../Packages/pickable-inventory-2/.agents/NAT/evidence/tasks/009-live-full-client-transcript.log).
+
+- **OS-synthesized input reaches a full Unreal client window.** [verified
+  2026-10-18 · Nanos 1.160.1] `SetForegroundWindow` on the tracked
+  `UnrealWindow` handle followed by `keybd_event` (and `mouse_event` for camera
+  aim) from the Windows host produced real `Interact`/`Drop` gameplay input and
+  camera movement in the game; the engine exposes no input-simulation API, so
+  this is the reproducible path for agent-driven client-input verification.
+  Evidence: Pickable Inventory task 009,
+  [full-client verification](../Packages/pickable-inventory-2/.agents/NAT/evidence/tasks/009-full-client-verification.md),
+  [game screenshot](../Packages/pickable-inventory-2/.agents/NAT/evidence/tasks/009-live-full-client-game.png).
