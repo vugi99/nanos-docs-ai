@@ -175,7 +175,3 @@ When interacting with this codebase or generating Lua scripts:
 3. **Debugging Reference**:
    - Refer to `[running_and_debugging.md](running_and_debugging.md)` to find stdout log file paths (`.logs/NanosWorldCore.log`) and startup configurations when operating without middleware. When `nanos-middleware` is available, manage and inspect the server via `nanos-middleware` instead (see `nanos-middleware/AGENTS.md`). [verified 2026-08-15 · Nanos 1.151.2]
    - To find the current Nanos World version, start the server and read the `Server Version:` line in the startup log (see `[verified_engine_behaviors.md](verified_engine_behaviors.md)`). [verified 2026-08-15 · Nanos 1.151.2]
-
-4. **Verify Engine Assumptions Before Building**:
-   > [!IMPORTANT]
-   > Nanos World is in closed alpha and the official docs are sometimes incomplete or imprecise. Before building a plan on a `Package`, `File`, `Events`, or client-lifecycle behavior, consult `[verified_engine_behaviors.md](verified_engine_behaviors.md)`. If the behavior you need is not listed (or is marked `[inferred]`), verify it with a 30-second live probe before implementation — do not assume it from wording alone.
