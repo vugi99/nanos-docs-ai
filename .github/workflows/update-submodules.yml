@@ -1,0 +1,52 @@
+name: Update Submodules
+
+on:
+  workflow_dispatch: # Allows manual trigger from the GitHub Actions tab
+  schedule:
+    - cron: '0 7 */2 * *' # Runs every 2 days at 07:00 UTC (1 hour after changelogs)
+
+permissions:
+  contents: write
+
+jobs:
+  update-submodules:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: master
+
+      - name: Update submodule pointers
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r key path; do
+            name="${key#submodule.}"
+            name="${name%.path}"
+            url="$(git config --file .gitmodules --get "submodule.${name}.url")"
+            branch="$(git config --file .gitmodules --get "submodule.${name}.branch" || true)"
+            ref="${branch:+refs/heads/${branch}}"
+            ref="${ref:-HEAD}"
+
+            sha="$(git ls-remote "$url" "$ref" | awk 'NR==1 {print $1}')"
+            if [ -z "$sha" ]; then
+              echo "Failed to resolve $ref for $path ($url)" >&2
+              exit 1
+            fi
+
+            echo "Updating $path -> $sha ($ref)"
+            git update-index --cacheinfo "160000,$sha,$path"
+          done < <(git config --file .gitmodules --get-regexp '^submodule\..*\.path$')
+
+      - name: Commit and push changes
+        run: |
+          if git diff --staged --quiet; then
+            echo "No submodule updates found."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: update submodules [skip ci]"
+            git push origin master
+          fi
